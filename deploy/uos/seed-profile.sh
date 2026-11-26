@@ -40,6 +40,9 @@ function walk(dir) {
     if (!entry.isDirectory()) continue
     const full = path.join(dir, entry.name)
     if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
+    // 升级事务保留的备份目录（<包名>.bak-<generation>）不是已安装组件，必须跳过；
+    // 否则 seed 会把 profile 软链指到备份目录里，插件在下次重启后消失。
+    if (entry.name.includes('.bak-')) continue
     // 作用域目录（@scope）往下再走一层；插件目录里有 component.json。
     if (entry.name.startsWith('@')) { walk(full); continue }
     const metaFile = path.join(full, 'component.json')

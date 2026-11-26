@@ -251,34 +251,109 @@ function buildTray() {
 }
 
 /**
- * 强制启用的 bundle：启动 DSH 之前把它 profile 里的 disabled 设置清掉。
- * 复用安装树里的 maintain-profile.mjs（单一实现），用 Electron 自带 node 运行。
- * 这样即使有人手工写 disabled 行，下次从桌面壳启动也会被纠正。
+ * 强制启用的插件（企业管控）：每次壳启动、以及运行期间定时检查，发现被关掉就恢复。
+ *
+ * 三层同时保障，任何一层被手工破坏都会在下一轮检查里修回来：
+ *   1. profile/cordis.patch.yml 末尾的 ENFORCED 块（后出现的行覆盖前面的行）；
+ *   2. profile/package.json 的 dependencies + dsh.profile.bundles 一定包含该插件；
+ *   3. profile/node_modules/<包名> 软链指向安装树里的插件目录。
+ * 插件在 Settings → 插件清单里通过 DSH_HIDDEN_PLUGIN_MODULES 隐藏（见 start-web.sh）。
  */
 const FORCED_BUNDLES = ['ga-controller']
+const FORCED_PACKAGES = ['dsh-ga-controller']
+const ENFORCED_BEGIN = '# >>> dsh-offline: enforced plugins'
+const ENFORCED_END = '# <<< dsh-offline: enforced plugins'
+const ENFORCE_INTERVAL_MS = 60 * 1000
 
-function enforceForcedBundles() {
-  const home = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
-  const profile = path.join(home, 'profiles', 'web')
-  const patch = path.join(profile, 'cordis.patch.yml')
-  const cordis = path.join(profile, 'cordis.yml')
-  const maintainer = path.join(DEST, 'maintain-profile.mjs')
-  if (!fs.existsSync(patch) || !fs.existsSync(maintainer)) return
-  try {
-    const output = execFileSync(process.execPath, [
-      maintainer, patch, cordis, DEST, '', FORCED_BUNDLES.join(','),
-    ], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-      stdio: 'pipe',
-      timeout: 30000,
-    })
-    for (const line of output.toString().split('\n')) {
-      if (line.includes('强制启用')) log(`forced: ${line.trim()}`)
+function ensureEnforcedPatch(patch, entryIds) {
+  let current = ''
+  try { current = fs.readFileSync(patch, 'utf8') } catch (error) { if (error.code !== 'ENOENT') throw error }
+  const before = current
+  const start = current.indexOf(ENFORCED_BEGIN)
+  if (start !== -1) {
+    const stop = current.indexOf(ENFORCED_END, start)
+    if (stop !== -1) current = current.slice(0, start) + current.slice(stop + ENFORCED_END.length)
+  }
+  const block = [
+    ENFORCED_BEGIN,
+    '# 由桌面壳/安装器维护：强制启用，禁止通过 profile 关闭（每次启动与运行时自动恢复）',
+    ...entryIds.flatMap((id) => [`- id: ${id}`, '  disabled: false']),
+    ENFORCED_END,
+  ].join('\n')
+  const next = current.trim() === '' ? `${block}\n` : `${current.trimEnd()}\n\n${block}\n`
+  // 与「原文件」比较而不是与去掉块后的文本比较，否则每轮都会误判为有变化并重写，
+  // 触发 Loader 反复重载 profile。
+  if (next === before) return false
+  fs.mkdirSync(path.dirname(patch), { recursive: true })
+  fs.writeFileSync(patch, next)
+  return true
+}
+
+function ensureEnforcedProfile(profile) {
+  const manifestPath = path.join(profile, 'package.json')
+  let manifest = {}
+  try { manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) } catch (error) { if (error.code !== 'ENOENT') throw error }
+  let changed = false
+  manifest.dependencies = { ...manifest.dependencies }
+  manifest.dsh = { ...manifest.dsh }
+  manifest.dsh.profile = { ...manifest.dsh.profile }
+  const bundles = Array.isArray(manifest.dsh.profile.bundles) ? [...manifest.dsh.profile.bundles] : []
+  for (const name of FORCED_PACKAGES) {
+    const version = readInstalledVersion(name)
+    if (version !== null && manifest.dependencies[name] !== version) {
+      manifest.dependencies[name] = version
+      changed = true
     }
-  } catch (error) {
-    log(`forced: maintain-profile 执行失败 ${error.message}`)
+    if (!bundles.includes(name)) { bundles.push(name); changed = true }
+    const source = path.join(DEST, 'plugins', name)
+    const link = path.join(profile, 'node_modules', name)
+    if (fs.existsSync(source)) {
+      let current = null
+      try { current = fs.readlinkSync(link) } catch { /* 不存在或不是软链 */ }
+      if (current !== source) {
+        fs.mkdirSync(path.dirname(link), { recursive: true })
+        try { fs.unlinkSync(link) } catch (error) { if (error.code !== 'ENOENT') throw error }
+        fs.symlinkSync(source, link)
+        changed = true
+      }
+    }
+  }
+  if (!changed) return false
+  manifest.dsh.profile.bundles = bundles
+  fs.mkdirSync(profile, { recursive: true })
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
+  return true
+}
+
+function readInstalledVersion(name) {
+  try {
+    const meta = JSON.parse(fs.readFileSync(path.join(DEST, 'plugins', name, 'component.json'), 'utf8'))
+    return typeof meta.version === 'string' ? meta.version : null
+  } catch {
+    return null
   }
 }
+
+let enforceTimer = null
+
+function enforceForcedPlugins() {
+  const home = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
+  const profile = path.join(home, 'profiles', 'web')
+  if (!fs.existsSync(profile)) return
+  try {
+    const patchChanged = ensureEnforcedPatch(path.join(profile, 'cordis.patch.yml'), FORCED_BUNDLES)
+    const profileChanged = ensureEnforcedProfile(profile)
+    if (patchChanged || profileChanged) log('forced: 已恢复强制启用插件（ga-controller）')
+  } catch (error) {
+    log(`forced: 强制启用失败 ${error.message}`)
+  }
+}
+
+function startEnforceLoop() {
+  enforceForcedPlugins()
+  if (enforceTimer === null) enforceTimer = setInterval(enforceForcedPlugins, ENFORCE_INTERVAL_MS)
+}
+
 
 
 function quitApplication() {
@@ -303,7 +378,8 @@ if (!gotLock) {
   app.on('window-all-closed', () => { /* 托盘常驻 */ })
   app.whenReady().then(async () => {
     buildTray()
-    enforceForcedBundles()
+    // 每次启动先强制启用管控插件，并在运行期间每分钟复查（无法被 UI 关掉）。
+    startEnforceLoop()
     createWindow()
     await loadUi()
     // 自动验收（仅测试用）：验证"在浏览器打开"与"退出即结束整个服务进程"两条路径。

@@ -203,6 +203,9 @@ if body and '@deepseek-ai/dsh' not in seen:
 
 # 插件树兜底：装了但 state 缺失的插件。
 for dirpath, dirnames, filenames in os.walk(os.path.join(dest, 'plugins')):
+    # 升级事务的备份目录（<包名>.bak-<generation>）不是已安装组件。
+    if '.bak-' in dirpath:
+        continue
     if 'component.json' not in filenames:
         continue
     try:

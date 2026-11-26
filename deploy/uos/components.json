@@ -8,6 +8,7 @@
     "dsh-better-sidebar": { "entryId": "better-sidebar", "order": 60 },
     "dsh-better-workspace": { "entryId": "better-workspace", "order": 70 },
     "@linxin666/dsh-client-ui-git-graph": { "entryId": "ui-git-graph", "order": 80 },
+    "dsh-mnemon": { "entryId": "mnemon", "order": 85 },
     "@huanlin/dsh-plugin-better-locale": { "entryId": "better-locale", "order": 90 },
     "dsh-session-manager": { "entryId": "dsh-session-manager", "order": 100 },
     "@yezack/dsh-univer-office": { "entryId": "univer", "order": 110 },

@@ -104,6 +104,13 @@ rm -rf "$PAYLOAD/node_modules/@deepseek-ai"
 mkdir -p "$PAYLOAD/node_modules"
 ln -sfn "$DEST/app/node_modules/@deepseek-ai" "$PAYLOAD/node_modules/@deepseek-ai"
 
+# 3b. 自引用软链：dsh-mnemon 这类"主包 + 若干子包"的插件，子包会 import 主包
+# 自己的包名（如 dsh-mnemon-source-runtime -> 'dsh-mnemon'）。插件根目录本身就是
+# 主包，Node 从插件树里解析不到主包名，必须补 node_modules/<自身包名> 的自引用。
+SELF_LINK="$PAYLOAD/node_modules/$NAME"
+mkdir -p "$(dirname "$SELF_LINK")"
+ln -sfn "$TARGET" "$SELF_LINK"
+
 # 4. koffi 的原生 .node 必须从白名单路径加载（与本体安装脚本同一处理）。
 if [ -d "$PAYLOAD/node_modules/@koromix/koffi-linux-x64" ]; then
   KOROMIX_WH="/var/tmp/dsh-native-cache/koromix/koffi-linux-x64-$(echo "$NAME" | tr '/@' '__')"

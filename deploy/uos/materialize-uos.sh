@@ -101,9 +101,9 @@ PLUGINPKG
   # 自包含化：npm 即便给了 --install-strategy=nested 也可能把依赖提升到树根。
   # 把树根 node_modules 里除插件本身之外的条目全部搬进插件包的 node_modules，
   # 这样插件包就是自包含的（独立安装/卸载时不需要任何共享目录）。
-  "$NODE" - "$dir" "$name" <<'JSEOF'
+  "$NODE" - "$dir" "$name" "$APP/node_modules" <<'JSEOF'
 const fs = require('fs'), path = require('path')
-const [treeRoot, name] = process.argv.slice(2)
+const [treeRoot, name, appModules] = process.argv.slice(2)
 const rootModules = path.join(treeRoot, 'node_modules')
 const pluginDir = path.join(rootModules, name)
 const pluginModules = path.join(pluginDir, 'node_modules')
@@ -131,7 +131,20 @@ for (const entry of fs.readdirSync(rootModules)) {
   }
   moveEntry(from, path.join(pluginModules, entry))
 }
-console.log(`      ${name}: 归档 ${moved} 个依赖到插件包内`)
+// 宿主包去重：@deepseek-ai/* 由本体提供（安装时软链回本体），插件树里不能留副本，
+// 否则会出现两份单例（verify-plugins 会拒绝出包）。
+let pruned = 0
+const hostScope = path.join(pluginModules, '@deepseek-ai')
+if (fs.existsSync(hostScope) && fs.existsSync(appModules)) {
+  for (const pkg of fs.readdirSync(hostScope)) {
+    if (fs.existsSync(path.join(appModules, '@deepseek-ai', pkg))) {
+      fs.rmSync(path.join(hostScope, pkg), { recursive: true, force: true })
+      pruned += 1
+    }
+  }
+  if (fs.readdirSync(hostScope).length === 0) fs.rmdirSync(hostScope)
+}
+console.log(`      ${name}: 归档 ${moved} 个依赖到插件包内，去除宿主包副本 ${pruned} 个`)
 JSEOF
   # 自包含检查：依赖必须在插件包自己的 node_modules 里（nested 布局）。
   if [ ! -d "$dir/node_modules/$(echo "$name")/node_modules" ] && [ "$(ls "$dir/node_modules" | wc -l)" -gt 1 ]; then

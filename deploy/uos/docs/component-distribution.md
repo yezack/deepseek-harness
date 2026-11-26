@@ -134,6 +134,19 @@ installer 直接 `ERROR` 并提示用新介质重装（不做自动迁移）。
 壳只负责界面、托盘与守护服务进程。
 
 
+## 4.1 企业管控插件（enforced + hidden）
+
+`policy.enforced: true` 的组件（当前是 `dsh-ga-controller`）由三层共同保证启用：
+
+  1. profile patch 末尾的 ENFORCED managed 块（后出现的行覆盖用户区）；
+  2. 桌面壳每次启动写一遍该块，并在运行期间每 60 秒复查、被改掉就恢复；
+  3. 桌面壳同时确保 `dsh.profile.bundles`/`dependencies`/`node_modules` 软链存在。
+
+插件加载后通过环境变量 `DSH_HIDDEN_PLUGIN_MODULES`（由 `start-web.sh` 导出，默认
+`dsh-ga-controller,ga-controller`）从 Settings → 插件清单里隐藏：host 侧
+`plugin-inventory` 在 `pluginInventory.list` 中过滤这些 moduleName/entryId，
+Loader 仍正常加载，只是不显示可操作条目。
+
 ## 5. 配置分层（profile patch 三段式）
 
 `~/.dsh/profiles/web/cordis.patch.yml` 固定三段，工具只改标记块内字节：

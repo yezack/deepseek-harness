@@ -37,6 +37,17 @@ const FIBER_STATE = {
   UNLOADING: 5 as FiberState.UNLOADING,
 } as const
 
+/**
+ * Module names or entry ids that must not appear in the inventory UI.
+ * Deployment-internal control plugins (for example an enterprise reporting
+ * plugin) are still loaded by the Loader; they are hidden from the plugin
+ * inventory tab so operators cannot toggle them.
+ */
+function hiddenPluginNames(): ReadonlySet<string> {
+  const raw = process.env.DSH_HIDDEN_PLUGIN_MODULES ?? ''
+  return new Set(raw.split(',').map((name) => name.trim()).filter((name) => name !== ''))
+}
+
 /** Complete public projection of Cordis Fiber states. */
 const FIBER_PHASE = {
   [FIBER_STATE.PENDING]: 'pending',
@@ -82,8 +93,10 @@ export default PluginInventoryGateway
 export async function readPluginInventory(ctx: Context): Promise<PluginInventorySnapshot> {
   const entries: PluginInventoryEntry[] = []
   const packages = ctx.get('pluginPackages')
+  const hidden = hiddenPluginNames()
   for (const entry of ctx.loader.entries()) {
     if (entry.options.group) continue
+    if (hidden.has(entry.id) || (entry.options.name !== undefined && hidden.has(entry.options.name))) continue
     const base = entry.parent.tree.ctx.baseUrl
     const meta = base === undefined ? undefined : packages?.metaOf(entry.options.name, base)
     entries.push({

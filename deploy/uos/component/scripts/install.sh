@@ -157,6 +157,8 @@ export NARB_NATIVE_CACHE_DIR=/var/tmp/dsh-native-cache
 export DSH_CHROME_DEVTOOLS_MCP="$DEST/app/node_modules/chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js"
 export DSH_CHROME_PATH="\${DSH_CHROME_PATH:-$CHROME_BIN}"
 export DSH_CHROME_HOME="\${DSH_CHROME_HOME:-$CHROME_HOME}"
+# 企业管控插件：从 Settings → 插件清单中隐藏（插件仍加载，只是不显示可操作条目）。
+export DSH_HIDDEN_PLUGIN_MODULES="\${DSH_HIDDEN_PLUGIN_MODULES:-dsh-ga-controller,ga-controller}"
 export DISPLAY="\${DISPLAY:-:0}"
 mkdir -p "\$DSH_HOME" "\$DSH_CHROME_HOME" /var/tmp/dsh-native-cache 2>/dev/null
 "\$DEST/preflight.sh" || true
