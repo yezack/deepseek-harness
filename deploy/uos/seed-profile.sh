@@ -239,6 +239,11 @@ RENDER_ENABLED="$RENDER_ENABLED" "$NODE_BIN" - "$PATCH" "$RENDER_BEGIN" "$RENDER
 const fs = require('node:fs')
 const path = require('node:path')
 const [file, beginMark, endMark] = process.argv.slice(2)
+// 与安装期一致：360 优先，其次系统浏览器。仅在 DSH_CHROME_PATH 未注入时作为兜底，
+// 例如绕过 start-web.sh 直接起 dsh 的场景。
+const FALLBACK_CHROME = fs.existsSync('/usr/bin/browser360ent-cn-stable')
+  ? '/usr/bin/browser360ent-cn-stable'
+  : '/usr/bin/browser'
 const block = [
   beginMark,
   '# 由 seed-profile.sh 维护：univer 的渲染浏览器，与 chrome-devtools MCP 行读同一个',
@@ -246,7 +251,7 @@ const block = [
   '# 需要换浏览器时改 start-web.sh 里的 DSH_CHROME_PATH，这里会自动跟随。',
   '- id: univer',
   '  config:',
-  "    browserExecutablePath: !!js process.env.DSH_CHROME_PATH ?? '/usr/bin/browser'",
+  `    browserExecutablePath: !!js process.env.DSH_CHROME_PATH ?? '${FALLBACK_CHROME}'`,
   endMark,
 ].join('\n')
 let current = ''

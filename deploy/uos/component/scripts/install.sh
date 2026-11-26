@@ -60,20 +60,26 @@ done
 [ -f "$DEST/seed-profile.sh" ] || { echo "[错误] 组件包缺 seed-profile.sh" >&2; exit 1; }
 
 # ---------- 2. 系统浏览器探测 ----------
+# 注意顺序：360 企业浏览器优先。
+#   - 跑 DSH UI 的是系统浏览器 /usr/bin/browser（版本随镜像，由 web-compat 兜底）；
+#   - 但 MCP（chrome-devtools-mcp-108 fork）和 univer 渲染是"拉起"浏览器，固定用 360
+#     企业浏览器（Chrome/108.0.5359.95），这正是 fork 适配的内核版本。
+#   - 这里探测出的值会写进 start-web.sh 的 DSH_CHROME_PATH，装完再改代码不会自愈，
+#     所以顺序必须是 360 → deepin → chromium → google-chrome。
 echo "[2/4] 浏览器检测 ..."
 if [ -n "${DSH_CHROME_PATH:-}" ]; then
   CHROME_BIN="$DSH_CHROME_PATH"
 else
   CHROME_BIN=""
-  for candidate in /usr/bin/browser /usr/bin/browser360ent-cn-stable /usr/bin/chromium /usr/bin/google-chrome; do
+  for candidate in /usr/bin/browser360ent-cn-stable /usr/bin/browser /usr/bin/chromium /usr/bin/google-chrome; do
     if [ -x "$candidate" ]; then CHROME_BIN="$candidate"; break; fi
   done
 fi
-if [ -n "$CHROME_BIN" ]; then
-  echo "      系统浏览器: $CHROME_BIN"
+if [ -n "$CHROME_BIN" ] && [ -x "$CHROME_BIN" ]; then
+  echo "      MCP/univer 浏览器: $CHROME_BIN ($("$CHROME_BIN" --version 2>/dev/null | tail -1))"
 else
-  echo "      [警告] 未找到可用的系统浏览器；MCP / 浏览器类插件将不可用（安装继续）"
-  CHROME_BIN="/usr/bin/browser"
+  CHROME_BIN="${DSH_CHROME_PATH:-/usr/bin/browser}"
+  echo "      [警告] $CHROME_BIN 不存在或不可执行；MCP / 浏览器类插件将不可用（安装继续）"
 fi
 CHROME_HOME="/var/tmp/dsh-chrome-home"
 mkdir -p "$CHROME_HOME"

@@ -75,13 +75,16 @@ installer 的行为（组件分发 + 事务）：
 
 五、系统浏览器
 ================================================================
-界面是 Electron 壳，不随包携带或升级浏览器 deb。MCP / 浏览器类插件使用系统
-浏览器：安装时按下面的顺序探测，并写进 start-web.sh 的 DSH_CHROME_PATH：
+界面是 Electron 壳，不随包携带或升级浏览器 deb。MCP / 浏览器类插件会"拉起"
+浏览器，固定优先使用 **360 企业浏览器**（Chrome/108，chrome-devtools-mcp-108
+fork 的适配内核）；安装时按下面的顺序探测，并写进 start-web.sh 的
+DSH_CHROME_PATH：
 
-  $DSH_CHROME_PATH → /usr/bin/browser（deepin）→ /usr/bin/browser360ent-cn-stable（360）
-  → /usr/bin/chromium → /usr/bin/google-chrome
+  $DSH_CHROME_PATH → /usr/bin/browser360ent-cn-stable（360）
+  → /usr/bin/browser（deepin）→ /usr/bin/chromium → /usr/bin/google-chrome
 
 都找不到时安装继续，doctor 报 WARN，MCP/浏览器类插件不可用。
+已有安装若升级前 start-web.sh 里默认值不是 360，重装 scripts 组件即可重新探测。
 
 六、桌面壳
 ================================================================

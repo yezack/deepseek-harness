@@ -136,9 +136,13 @@ if [ -n "$CHROME_EXPORT" ]; then
   CHROME_BIN="$(printf '%s' "$CHROME_EXPORT" | sed -E 's/.*:-([^}]*)}.*/\1/')"
   echo "      start-web.sh 默认浏览器: $CHROME_BIN"
   if [ -x "$CHROME_BIN" ]; then
-    ok "MCP/univer 将使用系统浏览器: $CHROME_BIN"
+    ok "MCP/univer 将使用浏览器: $CHROME_BIN"
   else
     warn "start-web.sh 指向的浏览器不可执行: $CHROME_BIN（MCP/浏览器类插件不可用）"
+  fi
+  # 反回归：360 在 MCP 的适配内核（108-110 fork），装了 360 就不应该让 deepin 优先。
+  if [ -x /usr/bin/browser360ent-cn-stable ] && [ "$CHROME_BIN" != "/usr/bin/browser360ent-cn-stable" ]; then
+    warn "start-web.sh 未优先使用 360（当前 $CHROME_BIN）：重装 scripts 组件即可重新探测，或改 start-web.sh 里这一行"
   fi
 else
   warn "start-web.sh 里没有 DSH_CHROME_PATH 导出"

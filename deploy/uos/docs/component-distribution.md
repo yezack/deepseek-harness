@@ -63,9 +63,11 @@ package/payload/...
 | `tools` | `$DSH_DEST/tools`、`/var/tmp/dsh-glibc` |
 | `plugin` | `$DSH_DEST/plugins/<包名>`，树内 `node_modules/@deepseek-ai` 软链回 core，保证单实例 |
 
-浏览器：安装时按 `$DSH_CHROME_PATH` → `/usr/bin/browser`（deepin）→
-`/usr/bin/browser360ent-cn-stable`（360）顺序探测，写进 `start-web.sh` 的
-`DSH_CHROME_PATH`；都找不到时 doctor 报 WARN，MCP 不可用，不阻塞安装。
+浏览器：MCP / univer 渲染**固定优先 360 企业浏览器**（Chrome/108，chrome-devtools-mcp-108
+fork 的适配内核）；安装时按 `$DSH_CHROME_PATH` → `/usr/bin/browser360ent-cn-stable`（360）
+→ `/usr/bin/browser`（deepin）→ chromium → google-chrome 顺序探测，写进 `start-web.sh`
+的 `DSH_CHROME_PATH`；都找不到时 doctor 报 WARN，MCP 不可用，不阻塞安装。
+注意该值在安装时固化，改探测顺序后需要重装 scripts 组件才会重新生成。
 
 ## 3. 清单格式（`distribution.json`，format 3）
 
