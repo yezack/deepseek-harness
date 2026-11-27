@@ -242,12 +242,166 @@ function buildTray() {
     { label: '打开 Agent', click: () => openAgent() },
     { label: '在浏览器打开', click: () => openInBrowser() },
     { type: 'separator' },
+    { label: '检查更新…', click: () => { void checkForUpdate('manual') } },
     { label: '重启服务', click: () => { void restartServer() } },
     { type: 'separator' },
     { label: `当前版本: ${versionsSummary()}`, enabled: false },
     { label: '退出', click: () => quitApplication() },
   ]))
   tray.on('click', () => openAgent())
+}
+
+// ---------- 自动检测更新（内网发布站） ----------
+//
+// 发布站（release-portal）提供公开只读接口：
+//   GET /api/apps/<slug>/update?platform=linux&arch=x64&current_version=<版本>
+//   响应：update_available / force / latest_version / min_supported_version /
+//         release.notes_md / files[].stable_url
+// 页面路由是 /apps/<slug>，即下载详情页。
+//
+// 行为：启动后延迟 DSH_UPDATE_START_DELAY_MS（默认 15s）检查一次，之后每
+// DSH_UPDATE_INTERVAL_MS（默认 6h）复查。发现新版本时默认直接打开下载页
+// （DSH_UPDATE_AUTO_OPEN=0 时改为弹窗询问）；force=true 时弹不可绕过的提示
+// （前往下载 / 退出）。任何网络或解析失败都只写日志，绝不阻塞启动。
+const UPDATE_API = process.env.DSH_UPDATE_API
+  || 'http://softwaredownload.yjjy.sjq.sh/api/apps/deepseek-harness-dsh/update'
+const UPDATE_PAGE = process.env.DSH_UPDATE_PAGE
+  || 'http://softwaredownload.yjjy.sjq.sh/apps/deepseek-harness-dsh'
+const UPDATE_ENABLED = process.env.DSH_UPDATE_ENABLED !== '0'
+const UPDATE_AUTO_OPEN = process.env.DSH_UPDATE_AUTO_OPEN !== '0'
+const UPDATE_INTERVAL_MS = Number(process.env.DSH_UPDATE_INTERVAL_MS || 6 * 60 * 60 * 1000)
+const UPDATE_START_DELAY_MS = Number(process.env.DSH_UPDATE_START_DELAY_MS || 15000)
+let updateTimer = null
+let checkedUpdateVersion = null
+
+/** 安装版本号：组件式分发下以份发布版本的构建戳为准（如 20261127.0630）。 */
+function installedVersion() {
+  try {
+    const meta = JSON.parse(fs.readFileSync(path.join(DEST, '.installed-version'), 'utf8'))
+    return typeof meta.version === 'string' ? meta.version : null
+  } catch {
+    return null
+  }
+}
+
+/** 简单 GET JSON（不引入依赖）；任何失败返回 null。 */
+function fetchJson(url, timeoutMs) {
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (value) => {
+      if (settled) return
+      settled = true
+      resolve(value)
+    }
+    const request = http.get(url, {
+      timeout: timeoutMs,
+      headers: { accept: 'application/json', 'user-agent': `dsh-desktop/${installedVersion() ?? 'unknown'}` },
+    }, (response) => {
+      if (response.statusCode !== 200) {
+        response.resume()
+        log(`update: HTTP ${response.statusCode} ${url}`)
+        finish(null)
+        return
+      }
+      let body = ''
+      response.setEncoding('utf8')
+      response.on('data', (chunk) => { body += chunk })
+      response.on('end', () => {
+        try {
+          finish(JSON.parse(body))
+        } catch (error) {
+          log(`update: 响应不是 JSON（${error.message}）`)
+          finish(null)
+        }
+      })
+    })
+    request.on('error', (error) => { log(`update: 请求失败 ${error.message}`); finish(null) })
+    request.on('timeout', () => { log('update: 请求超时'); request.destroy(); finish(null) })
+  })
+}
+
+async function checkForUpdate(trigger) {
+  if (!UPDATE_ENABLED) {
+    log('update: 已禁用（DSH_UPDATE_ENABLED=0）')
+    if (trigger === 'manual' && mainWindow !== null) {
+      dialog.showMessageBox(mainWindow, { type: 'info', title: '检查更新', message: '自动更新检查已禁用', detail: 'DSH_UPDATE_ENABLED=0' })
+    }
+    return
+  }
+  const current = installedVersion()
+  if (current === null) {
+    log('update: 读不到安装版本，跳过')
+    return
+  }
+  const url = `${UPDATE_API}?platform=linux&arch=x64&current_version=${encodeURIComponent(current)}`
+  const info = await fetchJson(url, 6000)
+  if (info === null) {
+    if (trigger === 'manual' && mainWindow !== null) {
+      dialog.showMessageBox(mainWindow, { type: 'warning', title: '检查更新失败', message: '无法连接发布站', detail: `${UPDATE_API}\n\n请检查网络或稍后再试。` })
+    }
+    return
+  }
+  const latest = typeof info.latest_version === 'string' ? info.latest_version : null
+  if (info.update_available !== true) {
+    log(`update: 已是最新（当前 ${current}${latest === null ? '' : `，通道最新 ${latest}`}，reason=${info.reason ?? 'up_to_date'}）`)
+    if (trigger === 'manual' && mainWindow !== null) {
+      dialog.showMessageBox(mainWindow, {
+        type: 'info', title: '检查更新',
+        message: '已是最新版本',
+        detail: `当前版本 ${current}${latest === null ? '' : `（发布站最新 ${latest}）`}`,
+      })
+    }
+    return
+  }
+  // 同一版本只提示一次；手动检查始终提示。
+  if (trigger !== 'manual' && checkedUpdateVersion === latest) {
+    log(`update: 新版本 ${latest} 本进程已提示过，跳过`)
+    return
+  }
+  checkedUpdateVersion = latest
+  const notes = typeof info.release?.notes_md === 'string' ? info.release.notes_md.trim() : ''
+  log(`update: 发现新版本 ${latest ?? '未知'}（当前 ${current}，force=${info.force === true}），下载页 ${UPDATE_PAGE}`)
+  if (info.force === true) {
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: '必须更新',
+      message: `当前版本 ${current} 已不再受支持，请更新到 ${latest ?? '最新版本'}。`,
+      detail: `${notes}\n\n更新方式：在下载页面获取最新离线安装包后重新安装。`.trim(),
+      buttons: ['前往下载', '退出'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    })
+    if (response === 0) void shell.openExternal(UPDATE_PAGE)
+    else quitApplication()
+    return
+  }
+  if (UPDATE_AUTO_OPEN) {
+    log(`update: 自动跳转下载页 ${UPDATE_PAGE}`)
+    void shell.openExternal(UPDATE_PAGE)
+    return
+  }
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: '发现新版本',
+    message: `新版本 ${latest ?? ''} 可用（当前 ${current}）`,
+    detail: notes || '前往下载页面获取最新离线安装包。',
+    buttons: ['前往下载', '稍后'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  })
+  if (response === 0) void shell.openExternal(UPDATE_PAGE)
+}
+
+function startUpdateLoop() {
+  if (!UPDATE_ENABLED) {
+    log('update: 已禁用（DSH_UPDATE_ENABLED=0）')
+    return
+  }
+  log(`update: 检查地址 ${UPDATE_API}，间隔 ${Math.round(UPDATE_INTERVAL_MS / 60000)} 分钟`)
+  setTimeout(() => { void checkForUpdate('startup') }, UPDATE_START_DELAY_MS)
+  if (updateTimer === null) updateTimer = setInterval(() => { void checkForUpdate('periodic') }, UPDATE_INTERVAL_MS)
 }
 
 /**
@@ -382,6 +536,8 @@ if (!gotLock) {
     startEnforceLoop()
     createWindow()
     await loadUi()
+    // 自动检测更新：启动后延迟检查一次，之后按间隔复查（失败只记日志）。
+    startUpdateLoop()
     // 自动验收（仅测试用）：验证"在浏览器打开"与"退出即结束整个服务进程"两条路径。
     if (process.env.DSH_DESKTOP_AUTOTEST === 'quit') {
       log('autotest: openInBrowser then quit')

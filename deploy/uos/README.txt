@@ -65,7 +65,28 @@ dsh-ga-controller 是强制启用的企业管控插件：
   - profile 里会写入位于文件末尾的 ENFORCED 块，用户区的 disabled: true 无法生效；
   - 它在 Settings → 插件清单中通过 DSH_HIDDEN_PLUGIN_MODULES 隐藏（仍正常加载）。
 
-五、profile 配置（自动管理）
+五、自动检测更新（内网发布站）
+================================================================
+桌面壳启动后会向内网发布站查询是否有新版本（之后每 6 小时复查一次）：
+
+  发布站    http://softwaredownload.yjjy.sjq.sh
+  应用页    http://softwaredownload.yjjy.sjq.sh/apps/deepseek-harness-dsh
+  检查接口  /api/apps/deepseek-harness-dsh/update?platform=linux&arch=x64&current_version=<版本>
+
+行为：
+  - 有新版（update_available=true）→ 自动在系统浏览器打开下载页，托盘菜单也提供"检查更新…"；
+  - 服务端标记 force=true（当前版本低于最低支持版本）→ 弹出"必须更新"提示（前往下载 / 退出）；
+  - 已是最新 / 网络不可达 / 响应异常 → 只写日志（~/.dsh-desktop.log），不影响使用。
+
+配置（start-web.sh 导出，也可在启动前用环境变量覆盖）：
+  DSH_UPDATE_ENABLED=0        关闭自动检查
+  DSH_UPDATE_AUTO_OPEN=0      不自动跳转，改为弹窗询问
+  DSH_UPDATE_INTERVAL_MS=...  检查间隔，默认 21600000（6 小时）
+  DSH_UPDATE_API / DSH_UPDATE_PAGE  自定义接口与下载页地址
+
+版本号取自安装树顶层 .installed-version 的 version 字段，即包构建戳（如 20261127.0630）；
+发布站按同样格式比较，所以"日期.时间"形式的构建戳天然大于旧版本。
+六、profile 配置（自动管理）
 ================================================================
 ~/.dsh/profiles/web/cordis.patch.yml 由安装器维护三段：
 
@@ -82,7 +103,7 @@ dsh-ga-controller 是强制启用的企业管控插件：
     `disabled: true` 也只会得到一条提示，仍保持启用。
   - 每次安装/升级/`seed` 只重写这两个标记块内部的字节，用户区内容原样保留。
 
-六、系统浏览器
+七、系统浏览器
 ================================================================
 界面是 Electron 壳，不随包携带或升级浏览器 deb。MCP / 浏览器类插件会"拉起"
 浏览器，固定优先使用 **360 企业浏览器**（Chrome/108，chrome-devtools-mcp-108
@@ -95,7 +116,7 @@ DSH_CHROME_PATH：
 都找不到时安装继续，doctor 报 WARN，MCP/浏览器类插件不可用。
 已有安装若升级前 start-web.sh 里默认值不是 360，重装 scripts 组件即可重新探测。
 
-七、桌面壳
+八、桌面壳
 ================================================================
   /deepseek-harness/desktop.sh                    启动壳（会自动拉起服务）
   /var/tmp/dsh-electron/app/                      壳代码
@@ -105,12 +126,12 @@ DSH_CHROME_PATH：
 托盘菜单：打开 Agent / 在浏览器打开 / 重启服务 / 当前版本 / 退出。
 关闭窗口只是隐藏到托盘；退出托盘菜单会结束整个服务进程组。
 
-八、局域网访问
+九、局域网访问
 ================================================================
   sudo /deepseek-harness/enable-lan.sh     加 DNAT 转发（root）
 非回环访问由 dsh-remote-mobile 的配对网关接管，见 start-web.sh 打印的 LAN 地址。
 
-九、兼容运行时
+十、兼容运行时
 ================================================================
 宿主 glibc 偏旧（UOS 20 为 2.28）时，univer 等插件的原生绑定通过项目级兼容
 运行时加载：
@@ -118,7 +139,7 @@ DSH_CHROME_PATH：
   /var/tmp/dsh-node/bin/node-glibc    带兼容运行时的 node wrapper
 doctor 第 8 项会用 node-glibc 实测 univer 两个绑定是否可加载。
 
-十、自检与排障
+十一、自检与排障
 ================================================================
   /deepseek-harness/doctor.sh                部署自检（PASS/WARN/FAIL）
   /deepseek-harness/collect-logs.sh          一键打包诊断信息
@@ -131,7 +152,7 @@ doctor 第 8 项会用 node-glibc 实测 univer 两个绑定是否可加载。
   介质校验失败            → 拷贝损坏，重新复制介质（不要跳过）；
   "另一个安装/升级进程"    → 等桌面壳/另一个终端结束，或确认无进程后重试。
 
-十一、离线环境注意事项
+十二、离线环境注意事项
 ================================================================
   - dshmarket 的"从市场安装新插件"、部分插件的"检查更新"需要 npm registry，
     离线不可用；已预装的插件功能不受影响。

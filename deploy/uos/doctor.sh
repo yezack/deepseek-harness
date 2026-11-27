@@ -147,6 +147,17 @@ if [ -n "$CHROME_EXPORT" ]; then
 else
   warn "start-web.sh 里没有 DSH_CHROME_PATH 导出"
 fi
+# 自动更新检查配置（发布站）：只报告配置，不在自检里发网络请求（现场常常断网）。
+UPDATE_API="$(grep -o 'DSH_UPDATE_API="${DSH_UPDATE_API:-[^}]*}"' "$DEST/start-web.sh" 2>/dev/null | head -1)"
+UPDATE_PAGE="$(grep -o 'DSH_UPDATE_PAGE="${DSH_UPDATE_PAGE:-[^}]*}"' "$DEST/start-web.sh" 2>/dev/null | head -1)"
+if [ -n "$UPDATE_API" ] && [ -n "$UPDATE_PAGE" ]; then
+  UPDATE_API_URL="$(printf '%s' "$UPDATE_API" | sed -E 's/.*:-([^}]*)}.*/\1/')"
+  UPDATE_PAGE_URL="$(printf '%s' "$UPDATE_PAGE" | sed -E 's/.*:-([^}]*)}.*/\1/')"
+  ok "自动更新检查: $UPDATE_API_URL"
+  echo "      下载页: $UPDATE_PAGE_URL（启动后检查一次，之后每 6 小时）"
+else
+  warn "start-web.sh 没有 DSH_UPDATE_API/DSH_UPDATE_PAGE 导出（自动更新检查不可用）"
+fi
 
 echo
 echo "[5/9] 服务状态"

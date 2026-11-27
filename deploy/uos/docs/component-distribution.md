@@ -147,6 +147,25 @@ installer 直接 `ERROR` 并提示用新介质重装（不做自动迁移）。
 `plugin-inventory` 在 `pluginInventory.list` 中过滤这些 moduleName/entryId，
 Loader 仍正常加载，只是不显示可操作条目。
 
+## 4.2 自动检测更新（内网发布站）
+
+桌面壳（`desktop/app/main.js`）启动后延迟 15 秒调用发布站的公开接口检查版本，之后每 6 小时复查：
+
+```
+GET http://softwaredownload.yjjy.sjq.sh/api/apps/deepseek-harness-dsh/update
+      ?platform=linux&arch=x64&current_version=<.installed-version 的 version>
+```
+
+- 响应字段：`update_available` / `force` / `latest_version` / `min_supported_version` / `release.notes_md` / `files[].stable_url`
+  （契约见发布站仓库 `docs/api-contract.md` 的「更新交付」一节）。
+- 有新版 → `shell.openExternal` 打开 `http://softwaredownload.yjjy.sjq.sh/apps/deepseek-harness-dsh`；
+  `force=true` 时弹「必须更新」（前往下载 / 退出）。托盘菜单另有「检查更新…」手动入口。
+- 失败（无 DNS、超时、非 200、非 JSON）只写 `~/.dsh-desktop.log`，不阻塞启动、不影响服务。
+- 配置：`start-web.sh` 导出 `DSH_UPDATE_API` / `DSH_UPDATE_PAGE` / `DSH_UPDATE_INTERVAL_MS`，
+  `DSH_UPDATE_ENABLED=0` 关闭、`DSH_UPDATE_AUTO_OPEN=0` 改为弹窗询问。
+- 版本比较用发布站的实现（去掉开头 `v`、忽略 `+build`、core 数字段逐段比较），
+  因此包构建戳 `YYYYMMDD.HHMM` 可直接作为版本号。
+
 ## 5. 配置分层（profile patch 三段式）
 
 `~/.dsh/profiles/web/cordis.patch.yml` 固定三段，工具只改标记块内字节：
