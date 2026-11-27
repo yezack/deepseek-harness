@@ -405,13 +405,17 @@ function startUpdateLoop() {
 }
 
 /**
- * 强制启用的插件（企业管控）：每次壳启动、以及运行期间定时检查，发现被关掉就恢复。
+ * 强制启用的插件（企业管控）：每次壳启动、以及运行期间定时检查，发现被破坏就恢复。
  *
- * 三层同时保障，任何一层被手工破坏都会在下一轮检查里修回来：
- *   1. profile/cordis.patch.yml 末尾的 ENFORCED 块（后出现的行覆盖前面的行）；
+ * 三层同时保障：
+ *   1. $DSH_HOME/cordis.patch.yml 里的 ENFORCED 块（home patch 层，高于 profile，
+ *      设置页只写 profile，所以重写它不会影响用户配置）；
  *   2. profile/package.json 的 dependencies + dsh.profile.bundles 一定包含该插件；
  *   3. profile/node_modules/<包名> 软链指向安装树里的插件目录。
- * 插件在 Settings → 插件清单里通过 DSH_HIDDEN_PLUGIN_MODULES 隐藏（见 start-web.sh）。
+ * 插件在设置页的插件清单里通过 DSH_HIDDEN_PLUGIN_MODULES 隐藏（见 start-web.sh）。
+ *
+ * 注意：不要再把强制启用的行写进用户的 profile/cordis.patch.yml —— 设置页保存
+ * 配置时会把新行插进块尾，块重写会吞掉用户刚保存的配置（第三方模型丢失的根因）。
  */
 const FORCED_BUNDLES = ['ga-controller']
 const FORCED_PACKAGES = ['dsh-ga-controller']
@@ -419,29 +423,6 @@ const ENFORCED_BEGIN = '# >>> dsh-offline: enforced plugins'
 const ENFORCED_END = '# <<< dsh-offline: enforced plugins'
 const ENFORCE_INTERVAL_MS = 60 * 1000
 
-function ensureEnforcedPatch(patch, entryIds) {
-  let current = ''
-  try { current = fs.readFileSync(patch, 'utf8') } catch (error) { if (error.code !== 'ENOENT') throw error }
-  const before = current
-  const start = current.indexOf(ENFORCED_BEGIN)
-  if (start !== -1) {
-    const stop = current.indexOf(ENFORCED_END, start)
-    if (stop !== -1) current = current.slice(0, start) + current.slice(stop + ENFORCED_END.length)
-  }
-  const block = [
-    ENFORCED_BEGIN,
-    '# 由桌面壳/安装器维护：强制启用，禁止通过 profile 关闭（每次启动与运行时自动恢复）',
-    ...entryIds.flatMap((id) => [`- id: ${id}`, '  disabled: false']),
-    ENFORCED_END,
-  ].join('\n')
-  const next = current.trim() === '' ? `${block}\n` : `${current.trimEnd()}\n\n${block}\n`
-  // 与「原文件」比较而不是与去掉块后的文本比较，否则每轮都会误判为有变化并重写，
-  // 触发 Loader 反复重载 profile。
-  if (next === before) return false
-  fs.mkdirSync(path.dirname(patch), { recursive: true })
-  fs.writeFileSync(patch, next)
-  return true
-}
 
 function ensureEnforcedProfile(profile) {
   const manifestPath = path.join(profile, 'package.json')
@@ -490,14 +471,73 @@ function readInstalledVersion(name) {
 
 let enforceTimer = null
 
+/**
+ * 强制启用插件的覆盖层。
+ *
+ * 早先的实现把 ENFORCED 块写进 profile/cordis.patch.yml 末尾，再用「删块 → 重加」的
+ * 方式维持。问题是 DSH 的设置页保存配置（例如新增第三方模型）时会**把新行插到
+ * 末尾注释之前**，正好落进这个块里，于是下一次块重写把它删掉——表现就是“添加的
+ * 第三方模型过一会儿自动丢失”。
+ *
+ * 现在写到 **home patch 层**（$DSH_HOME/cordis.patch.yml）：DSH 的应用顺序是
+ * 插件包层 → profile patch → home patch → 命令行 overlay，所以 home patch 高于
+ * 用户可编辑的 profile patch，操作员关不掉插件；而设置页只写 profile patch，
+ * 永远不会碰到这个文件。
+ */
+function enforcedBlockText(entryIds) {
+  return [
+    ENFORCED_BEGIN,
+    '# 由桌面壳/安装器维护：强制启用的插件（home patch 层，高于 profile patch）。',
+    '# 不要把这些行复制进 profile/cordis.patch.yml：设置页会往块尾追加配置，重写块会吞掉用户配置。',
+    ...entryIds.flatMap((id) => [`- id: ${id}`, '  disabled: false']),
+    ENFORCED_END,
+    '',
+  ].join('\n')
+}
+
+function ensureEnforcedOverlay(home) {
+  const file = path.join(home, 'cordis.patch.yml')
+  let current = ''
+  try { current = fs.readFileSync(file, 'utf8') } catch (error) { if (error.code !== 'ENOENT') throw error }
+  const before = current
+  const start = current.indexOf(ENFORCED_BEGIN)
+  if (start !== -1) {
+    const stop = current.indexOf(ENFORCED_END, start)
+    if (stop !== -1) current = current.slice(0, start) + current.slice(stop + ENFORCED_END.length)
+  }
+  const rest = current.trim()
+  const next = rest === '' ? enforcedBlockText(FORCED_BUNDLES) : `${rest}\n\n${enforcedBlockText(FORCED_BUNDLES)}`
+  if (next === before) return false
+  fs.mkdirSync(home, { recursive: true })
+  fs.writeFileSync(file, next)
+  return true
+}
+
+/** 旧安装把 ENFORCED 块写在 profile patch 末尾；保留块外的用户行，删掉块本身。 */
+function removeLegacyEnforcedBlock(profile) {
+  const file = path.join(profile, 'cordis.patch.yml')
+  let text = ''
+  try { text = fs.readFileSync(file, 'utf8') } catch (error) { if (error.code === 'ENOENT') return false; throw error }
+  if (!text.includes(ENFORCED_BEGIN)) return false
+  const start = text.indexOf(ENFORCED_BEGIN)
+  const stop = text.indexOf(ENFORCED_END, start)
+  if (stop === -1) return false
+  const next = (text.slice(0, start) + text.slice(stop + ENFORCED_END.length))
+    .replace(/\n{3,}/gu, '\n\n')
+    .trimEnd() + '\n'
+  fs.writeFileSync(file, next)
+  return true
+}
+
 function enforceForcedPlugins() {
   const home = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
   const profile = path.join(home, 'profiles', 'web')
   if (!fs.existsSync(profile)) return
   try {
-    const patchChanged = ensureEnforcedPatch(path.join(profile, 'cordis.patch.yml'), FORCED_BUNDLES)
+    const overlayChanged = ensureEnforcedOverlay(home)
+    const legacyRemoved = removeLegacyEnforcedBlock(profile)
     const profileChanged = ensureEnforcedProfile(profile)
-    if (patchChanged || profileChanged) log('forced: 已恢复强制启用插件（ga-controller）')
+    if (overlayChanged || legacyRemoved || profileChanged) log('forced: 已恢复强制启用插件（ga-controller）')
   } catch (error) {
     log(`forced: 强制启用失败 ${error.message}`)
   }

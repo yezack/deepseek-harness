@@ -62,7 +62,9 @@ dsh-ga-controller 是强制启用的企业管控插件：
 
   - 每次安装/升级、每次桌面壳启动都会确保它处于启用状态；
   - 桌面壳运行期间每 60 秒复查一次，被手工关掉会自动恢复；
-  - profile 里会写入位于文件末尾的 ENFORCED 块，用户区的 disabled: true 无法生效；
+  - 强制启用由 home patch 层（`~/.dsh/cordis.patch.yml`）里的 managed 块实现：该层
+    高于 profile patch，profile 里写多少 disabled: true 都无效；而设置页只写 profile
+    patch，所以它保存的配置（例如第三方模型）不会被覆盖；
   - 它在 Settings → 插件清单中通过 DSH_HIDDEN_PLUGIN_MODULES 隐藏（仍正常加载）。
 
 五、自动检测更新（内网发布站）

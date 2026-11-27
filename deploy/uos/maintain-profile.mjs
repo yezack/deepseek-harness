@@ -35,11 +35,6 @@ const BLOCKS = [
     owned: new Set((disabledCsv ?? '').split(',').filter((item) => item !== '')),
   },
   {
-    begin: '# >>> dsh-offline: enforced plugins',
-    end: '# <<< dsh-offline: enforced plugins',
-    owned: new Set((forcedCsv ?? '').split(',').filter((item) => item !== '')),
-  },
-  {
     begin: '# >>> dsh-offline: render browser',
     end: '# <<< dsh-offline: render browser',
     owned: new Set(['univer']),
@@ -228,8 +223,8 @@ if (knownIds !== null && knownIds.size > 0) {
   console.log('[maintain-profile] 无法枚举已知 entry（bundle patch 扫描失败），跳过孤儿行检查')
 }
 
-// 【强制启用】不再改动用户区内容：seed-profile.sh 会在文件末尾写 ENFORCED 块
-// （disabled: false），按文件顺序覆盖用户区的禁用行。这里只提示冲突，不删行。
+// 【强制启用】强制启用由 $DEST/enforced-plugins.patch.yml 的 --patch 覆盖层实现
+// （命令行层在 profile 之上），这里只提示用户区里与覆盖层冲突的禁用行，不删不改。
 const forced = new Set((forcedCsv ?? '').split(',').filter((item) => item !== ''))
 if (forced.size > 0) {
   const rows = partition(0, lines.length)
@@ -241,7 +236,7 @@ if (forced.size > 0) {
     if (/^\s*disabled:\s*true\s*$/mu.test(body)) conflicts.add(id)
   }
   if (conflicts.size > 0) {
-    console.log(`[maintain-profile] 用户区有禁用 ${[...conflicts].join(',')} 的配置，但 ENFORCED 块会覆盖（保持启用）`)
+    console.log(`[maintain-profile] 用户区有禁用 ${[...conflicts].join(',')} 的配置；--patch 覆盖层会保持启用`)
   }
 }
 

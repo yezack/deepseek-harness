@@ -138,9 +138,13 @@ installer 直接 `ERROR` 并提示用新介质重装（不做自动迁移）。
 
 `policy.enforced: true` 的组件（当前是 `dsh-ga-controller`）由三层共同保证启用：
 
-  1. profile patch 末尾的 ENFORCED managed 块（后出现的行覆盖用户区）；
-  2. 桌面壳每次启动写一遍该块，并在运行期间每 60 秒复查、被改掉就恢复；
-  3. 桌面壳同时确保 `dsh.profile.bundles`/`dependencies`/`node_modules` 软链存在。
+  1. `$DSH_HOME/cordis.patch.yml`（home patch 层）里的 managed 块：应用顺序是插件包层
+     → profile patch → home patch，所以用户改 profile 关不掉；设置页只写 profile patch，
+     重写 home patch 不会影响用户配置；
+  2. 桌面壳每次启动/每 60 秒确保该覆盖层、`dsh.profile.bundles`/`dependencies` 和
+     `node_modules` 软链存在，并清理旧版本留在 profile patch 末尾的 ENFORCED 块；
+  3. 设置页保存配置时只写 profile patch，覆盖层不参与序列化，因此不会出现“块重写
+     吞掉用户刚保存的模型配置”这一类问题。
 
 插件加载后通过环境变量 `DSH_HIDDEN_PLUGIN_MODULES`（由 `start-web.sh` 导出，默认
 `dsh-ga-controller,ga-controller`）从 Settings → 插件清单里隐藏：host 侧

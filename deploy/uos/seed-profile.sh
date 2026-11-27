@@ -151,9 +151,13 @@ fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n')
 console.log(`[seed-profile] bundles: ${manifest.dsh.profile.bundles.length} 项（插件 ${rows.length} 个）`)
 JSEOF
 
-# ============ 3. cordis.patch.yml：两个 managed 块 ============
-# 文件顺序即优先级：DEFAULT-OFF 块放最前（操作员可在用户区覆盖），ENFORCED 块放最后
-# （操作员关不掉）。工具只改这两个块内的字节，用户区原样保留、不删不挪。
+# ============ 3. cordis.patch.yml：默认禁用块（置于文件顶部） ============
+# 文件顺序即优先级：DEFAULT-OFF 块放最前（操作员可在用户区覆盖），用户区在后。
+# 工具只改自己的块，用户区原样保留、不删不挪。
+#
+# 不再写“强制启用（ENFORCED）块”：设置页保存配置时会把新行插到文件末尾注释之前，
+# 正好落进块内，块重写会吞掉用户刚保存的配置（第三方模型丢失的根因）。强制启用
+# 改由 $DEST/enforced-plugins.patch.yml 的 --patch 覆盖层实现（见 component/scripts）。
 PATCH="$PROFILE/cordis.patch.yml"
 OFF_BEGIN="# >>> dsh-offline: default-disabled plugins"
 OFF_END="# <<< dsh-offline: default-disabled plugins"
@@ -174,18 +178,11 @@ const rows = (process.env.COMPONENTS ?? '').split('\n').filter((line) => line !=
 })
 // 块内写的是 bundle entry 的 id，不是包名，两者不一定相同。
 const offIds = rows.filter((row) => row.disabled && !row.enforced).map((row) => row.entryId)
-const enfIds = rows.filter((row) => row.enforced).map((row) => row.entryId)
 const offBlock = [
   beginOff,
   '# 由 seed-profile.sh 维护：默认安装后不启用（操作员可在用户区覆盖）',
   ...offIds.flatMap((id) => [`- id: ${id}`, '  disabled: true']),
   endOff,
-].join('\n')
-const enfBlock = [
-  beginEnf,
-  '# 由 seed-profile.sh 维护：强制启用，操作员无法通过 profile 关闭',
-  ...enfIds.flatMap((id) => [`- id: ${id}`, '  disabled: false']),
-  endEnf,
 ].join('\n')
 function stripBlock(text, begin, end) {
   const start = text.indexOf(begin)
@@ -196,16 +193,16 @@ function stripBlock(text, begin, end) {
 }
 let current = ''
 try { current = fs.readFileSync(file, 'utf8') } catch (error) { if (error.code !== 'ENOENT') throw error }
+// 顺带清掉旧版本写在文件末尾的强制启用块（内容已由 --patch 覆盖层接管）。
 const user = stripBlock(stripBlock(current, beginOff, endOff), beginEnf, endEnf).trim()
 const parts = []
 if (offIds.length > 0) parts.push(offBlock)
 if (user !== '') parts.push(user)
-if (enfIds.length > 0) parts.push(enfBlock)
 const next = parts.join('\n\n') + '\n'
 fs.mkdirSync(path.dirname(file), { recursive: true })
 fs.writeFileSync(file, next)
 console.log(`[seed-profile] 默认禁用: ${offIds.length === 0 ? '（无）' : offIds.join(', ')}`)
-console.log(`[seed-profile] 强制启用: ${enfIds.length === 0 ? '（无）' : enfIds.join(', ')}`)
+console.log('[seed-profile] 强制启用: --patch 覆盖层（$DEST/enforced-plugins.patch.yml）')
 JSEOF
 
 # ============ 4. webserver 通配绑定迁移（0.2.1 拒绝 0.0.0.0） ============
@@ -261,20 +258,22 @@ let current = ''
 try { current = fs.readFileSync(file, 'utf8') } catch (error) { if (error.code !== 'ENOENT') throw error }
 const beginAt = current.indexOf(beginMark)
 const endAt = current.indexOf(endMark)
+const strip = (text) => (beginAt !== -1 && endAt > beginAt
+  ? text.slice(0, beginAt) + text.slice(endAt + endMark.length)
+  : text)
+const rest = strip(current).trim()
 const enabled = process.env.RENDER_ENABLED === '1'
-let next
 if (!enabled) {
   // 卸载 univer 后清掉自己写过的那一段。
   if (beginAt !== -1 && endAt > beginAt) {
-    next = current.slice(0, beginAt) + current.slice(endAt + endMark.length)
-    fs.writeFileSync(file, next.replace(/\n{3,}/gu, '\n\n').trimStart() + '\n')
+    fs.writeFileSync(file, rest === '' ? '\n' : rest + '\n')
     console.log('[seed-profile] 渲染浏览器: univer 未安装，已移除该配置块')
   }
   process.exit(0)
 }
-next = beginAt !== -1 && endAt > beginAt
-  ? current.slice(0, beginAt) + block + current.slice(endAt + endMark.length)
-  : (current.trimEnd() === '' ? block : current.trimEnd() + '\n\n' + block)
+// 块固定放文件顶部：设置页保存配置时会把新行追加到文件末尾，块在顶部不会被插入，
+// 也就不会出现"块重写吞掉用户配置"。
+const next = rest === '' ? block : `${block}\n\n${rest}`
 fs.mkdirSync(path.dirname(file), { recursive: true })
 fs.writeFileSync(file, next.trimEnd() + '\n')
 console.log('[seed-profile] 渲染浏览器: DSH_CHROME_PATH')

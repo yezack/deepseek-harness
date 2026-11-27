@@ -382,7 +382,13 @@ export class PluginManager extends TypertRemoteService {
         }
       }
     }
-    return Promise.resolve(bundles)
+    // Deployment-internal control bundles are loaded but must not appear on the
+    // Plugins page, so operators cannot enable/disable them. The same
+    // environment variable also hides their Loader entries from the plugin
+    // inventory (see @deepseek-ai/dsh-host-plugin-inventory).
+    const hidden = new Set((process.env.DSH_HIDDEN_PLUGIN_MODULES ?? '')
+      .split(',').map((value) => value.trim()).filter((value) => value !== ''))
+    return Promise.resolve(hidden.size === 0 ? bundles : bundles.filter((bundle) => !hidden.has(bundle.name)))
   }
 
   /** Read the registries this manager asks: the configured first one, its fallbacks in order, and what pnpm's own configuration names.
