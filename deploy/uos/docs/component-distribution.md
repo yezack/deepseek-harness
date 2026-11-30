@@ -289,7 +289,9 @@ GET http://softwaredownload.yjjy.sjq.sh/api/apps/deepseek-harness-dsh/update
      对物化树里编译产物打等价补丁：
      `app/node_modules/@deepseek-ai/<pkg>/lib/*.js`（改前先备份，`node --check` 校验）；
      源码改动应已在仓库提交里，Windows 重建时以源码为准、行为一致。
-  2. `DSH_BUILD_VERSION=YYYYMMDD.HHMM ./make-dist.sh` —— 只重打组件 tar 与清单（约 4 分钟）。
+  2. ./make-dist.sh —— 只重打组件 tar 与清单（约 4 分钟）。分发版本默认取构建时的 UTC
+     时间戳；DSH_BUILD_VERSION 一般不要手动指定，指定了过期日期会让人误以为拿到了旧包
+     （make-dist 现在会在日期非今天时告警）。
   3. 只有改依赖/插件版本时才需要 `./build-all.sh`（重新物化，约 8–10 分钟）。
 
 20261127.1015 即按此路径产出：Plugin 页卡片隐藏 ga-controller 的过滤逻辑直接打在

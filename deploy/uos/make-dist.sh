@@ -32,6 +32,14 @@ VER_FILE="$APP/node_modules/@deepseek-ai/dsh/package.json"
 
 DSH_VER=$(python3 -c "import json;print(json.load(open('$VER_FILE'))['version'])" 2>/dev/null || echo "?")
 PKG_VERSION="${DSH_BUILD_VERSION:-$(date -u +%Y%m%d.%H%M)}"
+# 防呆：手动指定的分发版本号若日期不是今天（UTC），包名会看起来像旧包。
+TODAY_UTC="$(date -u +%Y%m%d)"
+case "$PKG_VERSION" in
+  [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].*)
+    if [ "${PKG_VERSION%%.*}" != "$TODAY_UTC" ]; then
+      echo "[警告] DSH_BUILD_VERSION=$PKG_VERSION 的日期不是今天（UTC $TODAY_UTC）；建议不传该变量，用默认时间戳" >&2
+    fi ;;
+esac
 echo "=== 打包组件分发 dsh $DSH_VER / 分发版本 $PKG_VERSION ==="
 
 rm -rf "$DIST" "$STAGE"
