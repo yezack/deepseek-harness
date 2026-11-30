@@ -254,7 +254,7 @@ GET http://softwaredownload.yjjy.sjq.sh/api/apps/deepseek-harness-dsh/update
 |---|---|---|
 | P0 | `install.sh` 介质自检（SHA256SUMS）+ `installer apply`/`--dry-run` + flock | 已完成 |
 | P1a | generation + journal + 备份/回滚 + resume + `rollback` 命令 | 已完成 |
-| P1b | `policy` 字段 + 两段式 managed 块（DEFAULT-OFF 置顶、ENFORCED 置底、用户区只读） | 已完成 |
+| P1b | `policy` 字段 + DEFAULT-OFF managed 块（置顶、用户区只读）；强制启用改由 home patch 层（`~/.dsh/cordis.patch.yml`）保证 | 已完成 |
 | P1c | 纯离线：删 `--server`/`curl`；桌面壳删 updater/preload/forced/progress 与「检查更新」 | 已完成 |
 | P2 | body 拆成 `core`(0) / `tools`(1) / `scripts`(2) / `shell`(3)；scripts 版本取内容哈希；installer 以 installed.json 为权威并清理清单外条目 | 已完成 |
 | P3 | `requires` 安装期兼容校验（dsh 比 major.minor、core 精确匹配）；清单改名 `distribution.json`（`manifest.json` 兼容别名） | 已完成（suma 回归：冲突写盘前拒绝、升级 generation 9→10） |
@@ -279,3 +279,18 @@ GET http://softwaredownload.yjjy.sjq.sh/api/apps/deepseek-harness-dsh/update
 | 介质篡改（组件包追加 1 字节） | install.sh 介质自检失败并拒绝安装 |
 | requires 冲突（插件要求 dsh 0.3.0） | 写盘前报错、generation 不变 |
 | 正式安装（/deepseek-harness，基线包） | 17 组件已安装、generation 10、页面 200/150460B、ga=1、dshmarket=0、doctor PASS 23 / WARN 3 / FAIL 0 |
+
+### 构建方式（只用 suma，不依赖 Windows）
+
+`/home/uos/uosbuild` 里已经有物化好的 `app/`（编译后的 `node_modules`）与 `plugins-build/`，
+所以**只改 DSH 源码但不上 Windows 时**也可以直接出包：
+
+  1. 若改的是某个 DSH 包的行为（例如 `dsh-plugin-manager` 的 `listBundles` 过滤），
+     对物化树里编译产物打等价补丁：
+     `app/node_modules/@deepseek-ai/<pkg>/lib/*.js`（改前先备份，`node --check` 校验）；
+     源码改动应已在仓库提交里，Windows 重建时以源码为准、行为一致。
+  2. `DSH_BUILD_VERSION=YYYYMMDD.HHMM ./make-dist.sh` —— 只重打组件 tar 与清单（约 4 分钟）。
+  3. 只有改依赖/插件版本时才需要 `./build-all.sh`（重新物化，约 8–10 分钟）。
+
+20261127.1015 即按此路径产出：Plugin 页卡片隐藏 ga-controller 的过滤逻辑直接打在
+物化树的 `dsh-plugin-manager/lib/index.js` 上，未重新编译整个仓库。
