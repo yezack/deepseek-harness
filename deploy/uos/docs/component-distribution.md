@@ -157,9 +157,12 @@ Loader 仍正常加载，只是不显示可操作条目。
 
 ```
 GET http://softwaredownload.yjjy.sjq.sh/api/apps/deepseek-harness-dsh/update
-      ?platform=linux&arch=x64&current_version=<.installed-version 的 version>
+      ?current_version=<.installed-version 的 version>
 ```
 
+- 检查接口**只按版本判定，不带 `platform`/`arch`**：带平台时，若发布站的目标版本没有该平台的
+  文件，接口会返回 `update_available=false`（`reason=no_file_for_platform`），客户端会
+  误报"已是最新"。本机行为只是跳转下载页，不需要 `files`。
 - 响应字段：`update_available` / `force` / `latest_version` / `min_supported_version` / `release.notes_md` / `files[].stable_url`
   （契约见发布站仓库 `docs/api-contract.md` 的「更新交付」一节）。
 - 有新版 → `shell.openExternal` 打开 `http://softwaredownload.yjjy.sjq.sh/apps/deepseek-harness-dsh`；

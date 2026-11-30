@@ -73,7 +73,7 @@ dsh-ga-controller 是强制启用的企业管控插件：
 
   发布站    http://softwaredownload.yjjy.sjq.sh
   应用页    http://softwaredownload.yjjy.sjq.sh/apps/deepseek-harness-dsh
-  检查接口  /api/apps/deepseek-harness-dsh/update?platform=linux&arch=x64&current_version=<版本>
+  检查接口  /api/apps/deepseek-harness-dsh/update?current_version=<版本>
 
 行为：
   - 有新版（update_available=true）→ 自动在系统浏览器打开下载页，托盘菜单也提供"检查更新…"；

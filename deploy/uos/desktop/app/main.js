@@ -215,20 +215,20 @@ async function restartServer() {
 }
 
 /**
- * 托盘上的版本摘要：本体 x · 插件 N 个。
- * 插件数量取 installed.json 里 kind=plugin 的条目数；读不到 installed.json 时省略这一段
- * （组件粒度分发下每个插件版本各不相同，用"个"比列一串版本更可读）。
+ * 托盘上的版本摘要：分发版本 x · 插件 N 个。
+ * 分发版本取安装树顶层 `.installed-version`（与检查更新用的当前版本同源，避免托盘、
+ * 更新提示、实际安装版本三处互相矛盾）；插件数量取 installed.json 里 kind=plugin 的
+ * 条目数，读不到时省略这一段。
  */
 function versionsSummary() {
+  const current = installedVersion() ?? '未知'
   let state = null
-  let body = null
   try {
     state = JSON.parse(fs.readFileSync(path.join(DEST, 'installed.json'), 'utf8'))
-    body = state.components?.['@deepseek-ai/dsh'] ?? null
   } catch (error) {
-    /* 读不到就显示未知 */
+    /* 读不到就只显示分发版本 */
   }
-  const bodyText = `本体 ${body?.version ?? '未知'}`
+  const bodyText = `版本 ${current}`
   if (state === null) return bodyText
   const plugins = Object.values(state.components).filter((entry) => entry?.kind === 'plugin').length
   return `${bodyText} · 插件 ${plugins} 个`
@@ -333,7 +333,11 @@ async function checkForUpdate(trigger) {
     log('update: 读不到安装版本，跳过')
     return
   }
-  const url = `${UPDATE_API}?platform=linux&arch=x64&current_version=${encodeURIComponent(current)}`
+  // 只按版本判定，不带 platform/arch：发布站对「目标版本没有该平台文件」会返回
+  // update_available=false（reason=no_file_for_platform）。带平台会把"发布站有新版但
+  // 文件平台标记不一致"误判成"已是最新"，这正是之前出现矛盾提示的原因。
+  // 本机行为只是跳转下载页，不需要接口返回 files。
+  const url = `${UPDATE_API}?current_version=${encodeURIComponent(current)}`
   const info = await fetchJson(url, 6000)
   if (info === null) {
     if (trigger === 'manual' && mainWindow !== null) {
@@ -342,14 +346,31 @@ async function checkForUpdate(trigger) {
     return
   }
   const latest = typeof info.latest_version === 'string' ? info.latest_version : null
+  const reason = typeof info.reason === 'string' ? info.reason : null
   if (info.update_available !== true) {
-    log(`update: 已是最新（当前 ${current}${latest === null ? '' : `，通道最新 ${latest}`}，reason=${info.reason ?? 'up_to_date'}）`)
+    log(`update: 无需更新（当前 ${current}${latest === null ? '' : `，通道最新 ${latest}`}，reason=${reason ?? 'up_to_date'}）`)
+    // 版本确实更新、只是发布的文件没有匹配本机平台/架构：不能谎报"已是最新"。
+    // 启动检查时按默认策略跳转下载页；手动检查给出明确说明。
+    if (reason === 'no_file_for_platform' && UPDATE_AUTO_OPEN) {
+      log(`update: 发布站有新版 ${latest ?? ''} 但无本机平台文件，仍跳转下载页 ${UPDATE_PAGE}`)
+      void shell.openExternal(UPDATE_PAGE)
+      return
+    }
     if (trigger === 'manual' && mainWindow !== null) {
-      dialog.showMessageBox(mainWindow, {
-        type: 'info', title: '检查更新',
-        message: '已是最新版本',
-        detail: `当前版本 ${current}${latest === null ? '' : `（发布站最新 ${latest}）`}`,
+      let message = '已是最新版本'
+      let detail = `当前版本 ${current}${latest === null ? '' : `（发布站最新 ${latest}）`}`
+      let buttons = ['确定']
+      if (reason === 'no_file_for_platform') {
+        message = '发布站有更新，但没有匹配的安装包'
+        detail = `当前版本 ${current}，发布站最新 ${latest}。\n发布的文件缺少本机平台/架构的标记（请检查发布时填写的 platform/arch），可直接去下载页查看全部文件。`
+        buttons = ['前往下载', '关闭']
+      }
+      const result = await dialog.showMessageBox(mainWindow, {
+        type: reason === 'no_file_for_platform' ? 'warning' : 'info',
+        title: '检查更新', message, detail, buttons,
+        defaultId: 0, cancelId: buttons.length - 1, noLink: true,
       })
+      if (reason === 'no_file_for_platform' && result.response === 0) void shell.openExternal(UPDATE_PAGE)
     }
     return
   }
