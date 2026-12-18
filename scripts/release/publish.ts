@@ -12,6 +12,9 @@
  * the same artifact safe.
  */
 
+import { cuaHelperSourceDigest } from '../cua-helper/build-inputs.ts'
+import { verifyCuaHelperTarball } from '../cua-helper/verify-tarball.ts'
+import { verifyWindowsHelperTarball } from '../cua-helper/verify-windows.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -19,7 +22,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { valid, validRange } from 'semver'
 import { releaseFamily } from './families.ts'
-import { attempt, attemptEchoed, isEntry } from './process.ts'
+import { attempt, attemptEchoed, capture, isEntry } from './process.ts'
 import { packedIdentity, readPublishOrder, type PackedIdentity } from './tarball.ts'
 
 /**
@@ -168,6 +171,7 @@ async function publishTarball(
 
 /**
  * Publish packed artifacts, preserving occupied explicit channels and existing version integrity.
+ * DSH publication requires one Windows CUA provider built from the checked-out commit.
  * @param familyId - release family whose default channels apply when no override is supplied.
  * @param directory - packed artifact directory containing the publication order.
  * @param distTag - optional explicit npm channel, checked across the whole batch before uploading.
@@ -184,6 +188,16 @@ export async function publishRelease(familyId: string, directory: string, distTa
     const tarball = join(directory, filename)
     return { tarball, ...packedIdentity(tarball) }
   })
+  const root = resolve(import.meta.dirname, '../..')
+  if (family.id === 'dsh') {
+    const [windows, duplicate] = order.filter(member => member.name === '@deepseek-ai/dsh-cua-windows')
+    if (!windows || duplicate) throw new Error('DSH publication requires exactly one Windows CUA package in publish-order.txt')
+    verifyWindowsHelperTarball(windows.tarball, { commit: capture('git', ['rev-parse', 'HEAD'], { cwd: root }) })
+  }
+  for (const member of order) {
+    if (member.name !== '@deepseek-ai/dsh-cua-macos') continue
+    await verifyCuaHelperTarball(member.tarball, { sourceDigest: cuaHelperSourceDigest(root) })
+  }
   if (distTag !== undefined) {
     for (const member of order) verifyDistTag(member, distTag)
   }
@@ -199,7 +213,8 @@ export async function publishRelease(familyId: string, directory: string, distTa
         throw new Error(
           `${name}@${version} is already published with different content`
           + `\n  registry: ${state.integrity}\n  packed:   ${local}`
-          + '\nBump the version, or investigate why the build is not reproducible.',
+          + '\nRetry a partial publication with its original release tarballs; rebuilding can change signed bytes.'
+          + '\nPublish a new version only when the package contents intentionally change.',
         )
       }
       console.log(`release publish: ${progress} ${name}@${version} already published, skipping`)
