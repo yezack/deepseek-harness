@@ -7,8 +7,9 @@
 // —— 初始默认值只在水合不到任何持久值时生效。因此改 init 默认值就是
 // "默认安装即仅名称"，而已经选过分组模式的浏览器不受影响（persisted wins）。
 //
-// 锚点：init 对象里唯一一处 workspaceGroupMode: 'disk'。找不到或位置不对就
-// 直接失败，不静默跳过（与 patch-remote-mobile.mjs 同一约定）。
+// 锚点：init 对象里唯一一处 workspaceGroupMode: 'disk'（旧版）或
+// workspaceGroupMode: 'disk-slash'（0.51+ 默认值）。找不到或位置不对就直接失败，
+// 不静默跳过（与 patch-remote-mobile.mjs 同一约定）。
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -30,10 +31,18 @@ if (source.includes('__DSH_BW_DEFAULT_SLASH__')) {
   process.exit(0)
 }
 
-const anchor = "workspaceGroupMode: 'disk'"
-const at = source.indexOf(anchor)
-if (at === -1 || source.indexOf(anchor, at + 1) !== -1) {
-  console.error("[patch-better-workspace] 锚点 workspaceGroupMode: 'disk' 缺失或不唯一，拒绝猜测")
+let anchor = null
+let at = -1
+for (const candidate of ["workspaceGroupMode: 'disk'", "workspaceGroupMode: 'disk-slash'"]) {
+  const index = source.indexOf(candidate)
+  if (index !== -1 && source.indexOf(candidate, index + 1) === -1) {
+    anchor = candidate
+    at = index
+    break
+  }
+}
+if (anchor === null) {
+  console.error("[patch-better-workspace] 锚点 workspaceGroupMode: 'disk' / 'disk-slash' 缺失或不唯一，拒绝猜测")
   process.exit(1)
 }
 

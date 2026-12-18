@@ -36,6 +36,7 @@ echo "=== 1. 本体树 package.json ==="
 rm -rf "$APP"; mkdir -p "$APP"
 "$NODE" - "$TARBALLS" "$INDEX" "$APP" "$EXTRAS" "$BUILD" <<'JSEOF'
 const fs = require('fs'), path = require('path');
+const { execFileSync } = require('child_process');
 const [tarballs, indexFile, app, extrasFile, bundleDir] = process.argv.slice(2);
 const idx = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
 const extras = JSON.parse(fs.readFileSync(extrasFile, 'utf8'));
@@ -47,17 +48,40 @@ for (const e of extras) {
   overridden.add(e.override);
   overrides[e.override] = 'file:' + path.resolve(bundleDir, e.spec.replace(/^file:/, ''));
 }
-const deps = {}, miss = [];
+// 平台专属包（0.3.0 起 dsh 族 tarball 夹带 macOS / Windows 原生包）不能在 Linux 上作为
+// 直接依赖安装，npm 会以 EBADPLATFORM 整单失败。按 tarball 里的 os/cpu 声明过滤。
+function platformAllows(value, actual) {
+  if (value === undefined || value === null) return true;
+  const list = (Array.isArray(value) ? value : [value]).filter((item) => typeof item === 'string' && item !== '');
+  if (list.length === 0) return true;
+  const allowed = list.filter((item) => !item.startsWith('!'));
+  const denied = list.filter((item) => item.startsWith('!')).map((item) => item.slice(1));
+  if (allowed.length > 0 && !allowed.includes(actual)) return false;
+  if (denied.includes(actual)) return false;
+  return true;
+}
+function platformOk(file) {
+  try {
+    const out = execFileSync('tar', ['xOzf', file, 'package/package.json'], { encoding: 'utf8' });
+    const meta = JSON.parse(out);
+    return platformAllows(meta.os, process.platform) && platformAllows(meta.cpu, process.arch);
+  } catch (error) {
+    return true;
+  }
+}
+const deps = {}, miss = [], skipped = [];
 for (const e of idx) {
   if (overridden.has(e.name)) continue;
   const f = path.join(tarballs, e.file);
   if (!fs.existsSync(f)) { miss.push(e.file); continue; }
+  if (!platformOk(f)) { skipped.push(e.name); continue; }
   deps[e.name] = 'file:' + f;
 }
 const pkg = { name: 'dsh-uos-offline-body', version: '0.0.0', private: true, dependencies: deps };
 if (Object.keys(overrides).length > 0) pkg.overrides = overrides;
 fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify(pkg, null, 2));
-console.log('  本体: 索引条目', idx.length, '生成依赖', Object.keys(deps).length, 'override', Object.keys(overrides).length, '缺失', miss.length);
+console.log('  本体: 索引条目', idx.length, '生成依赖', Object.keys(deps).length, 'override', Object.keys(overrides).length, '缺失', miss.length, '平台不匹配跳过', skipped.length);
+if (skipped.length > 0) console.log('  跳过平台专属包:', skipped.join(', '));
 JSEOF
 
 echo "=== 2. 安装本体树 ==="
