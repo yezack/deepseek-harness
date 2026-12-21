@@ -12,39 +12,10 @@ export const PROFILE_TEMPLATES: Record<string, ProfileTemplate> = {
     bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-acp-app'],
   },
   web: {
-    // The third-party bundles below are part of this installation's offline
-    // image: the app ships them in its own `node_modules` and the offline
-    // installer has no registry to add them from later. A host without them
-    // skips them, because an unresolvable bundle is recorded and dropped rather
-    // than fatal. Order matters: dshmarket manages the rows the others
-    // contribute, so it comes last.
-    //
-    // dsh-remote-mobile exposes the shell to phones and other LAN devices, which
-    // requires the webserver to leave loopback. That patch is deliberately not
-    // written by the installer; see deploy/uos/README.txt.
-    //
-    // This list mirrors the plugin set of the reference desktop profile. Two
-    // entries are forks published under a scope: @yezack/dsh-remote-mobile and
-    // @yezack/dsh-temp-workspace. A scoped rename has to keep the bundle's row
-    // name and its client module id equal to the package name; see
-    // deploy/uos/patch-remote-mobile.mjs.
-    bundles: [
-      '@deepseek-ai/dsh-base',
-      '@deepseek-ai/dsh-web-app',
-      'dsh-capability-panel',
-      '@lemoncat7/dsh-ssh',
-      'dsh-rewind-plugin',
-      'dsh-dream-skin',
-      'dsh-better-sidebar',
-      '@linxin666/dsh-client-ui-git-graph',
-      'dsh-mnemon',
-      'dsh-session-manager',
-      'dsh-better-workspace',
-      '@yezack/dsh-univer-office',
-      '@yezack/dsh-temp-workspace',
-      '@yezack/dsh-remote-mobile',
-      'dshmarket',
-    ],
+    // The offline installer seeds its own profile (deploy/uos/seed-profile.sh);
+    // keep the shipped template identical to upstream so upstream tests stay
+    // meaningful in this fork.
+    bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'],
   },
   headless: {
     bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless'],

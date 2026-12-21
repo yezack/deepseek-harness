@@ -9,7 +9,7 @@
   { "name": "@linxin666/dsh-client-ui-git-graph", "version": "0.4.14" },
   { "name": "dsh-mnemon", "version": "0.5.71" },
   { "name": "dsh-session-manager", "version": "0.8.1" },
-  { "name": "@yezack/dsh-univer-office", "spec": "file:extras/yezack-dsh-univer-office-0.3.10.tgz" },
+  { "name": "@yezack/dsh-univer-office", "spec": "file:extras/yezack-dsh-univer-office-0.3.11.tgz" },
   { "name": "@yezack/dsh-temp-workspace", "version": "0.2.6" },
   { "name": "@yezack/dsh-remote-mobile", "spec": "file:extras/yezack-dsh-remote-mobile-1.10.0.tgz" },
   { "name": "dsh-ga-controller", "spec": "file:extras/dsh-ga-controller-0.1.0.tgz" },
