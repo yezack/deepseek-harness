@@ -197,19 +197,20 @@ doctor 第 8 项会用 node-glibc 实测 univer 两个绑定是否可加载。
     离线不可用；已预装的插件功能不受影响。
   - 本介质不包含任何更新服务器配置（update.json / latest.json 均不再使用）。
 
-十三、语音输入（默认开启）
+十三、语音输入（默认关闭，可按需开启并配置 API）
 ================================================================
-  DSH 0.3.0 的语音输入插件（Voice Input）已默认加入 profile 的 bundle 列表：
-  @deepseek-ai/dsh-experimental-voice-input-bundle
+  DSH 0.3.0 自带可选插件 Voice Input（@deepseek-ai/dsh-experimental-voice-input-bundle），
+  安装树里已经带了它，但默认不启用（本版已把默认项移除；不占本地算力）。
 
-  - 输入框旁会显示麦克风按钮；
-  - 识别来源：已登录 DeepSeek 账号或配置 DeepSeek API key 时使用云端识别
-    （/v1/tools/asr）；否则使用本地 SenseVoice（需要准备模型，约 239MB INT8）；
-  - 本地模型默认缓存在 ~/.dsh 下（speech-to-text/sensevoice），首次使用/在
-    插件详情里点"下载并准备"时需要联网（Hugging Face 或 HF-Mirror）；纯离线
-    环境请提前准备模型缓存或改用已配置的 DeepSeek 账号/API key；
-  - 首次升级会自动启用一次；之后在 Web「插件」页可关闭/重新开启，关闭后
-    重新安装不会强行打开；
-  - Electron/浏览器首次使用麦克风时需要系统/窗口授权。
+  以后要开启：
+    1. Web 左侧「插件」→ 找到 Voice Input / 语音输入 → 打开；
+    2. 识别走云端 DeepSeek API：登录 DeepSeek 账号或在 DSH 设置里配置
+       DeepSeek API key（/v1/tools/asr），无需本地算力；
+    3. 本地 SenseVoice 方案：CPU 推理（sherpa-onnx，INT8 模型约 239MB，默认
+       2 线程，不需要 GPU；模型需联网从 Hugging Face / HF-Mirror 下载，或
+       提前准备缓存）。UOS 20 的 glibc 2.28 还需要补 libstdc++/兼容运行时，
+       当前未打这个补丁，内网无本地算力时建议直接使用云端 API。
+  关闭状态不影响普通文本输入；开启后可随时在插件页关闭。Electron 已配置
+  本机页面麦克风授权，首次录音时仍按系统提示授权。
 
 ================================================================

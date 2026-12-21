@@ -152,23 +152,22 @@ manifest.dsh.profile = { ...manifest.dsh.profile }
 const previous = Array.isArray(manifest.dsh.profile.bundles) ? manifest.dsh.profile.bundles : []
 // 官方基座固定在最前；插件按 order；alwaysLast 的挪到末端（例如 ga-controller）。
 let core = [...new Set([...base, ...previous.filter((name) => name.startsWith('@deepseek-ai/'))])]
-// 0.3.0 起语音输入（Voice Input）默认开启：新 profile 或首次从旧 seed 升级时加入；
-// 之后操作员在插件页关掉它，seed 不再强行加回来（seedVersion 已到 4）。
-if (fresh || seedVersion < 4) {
-  if (!core.includes(voiceBundle)) {
-    const at = core.indexOf('@deepseek-ai/dsh-web-app')
-    core.splice(at === -1 ? core.length : at + 1, 0, voiceBundle)
-  }
+// 语音输入（Voice Input）默认关闭：内置可选 bundle 仍在安装树里，操作员可在
+// 插件页按需开启并配置 API。20261221.0121 曾默认开启过（seedVersion 4），
+// 本版对那批 profile 做一次性移除；之后手动开启会由 previous 保留。
+const dropVoice = seedVersion === 4
+if (dropVoice) {
+  core = core.filter((name) => name !== voiceBundle)
 }
 const ordered = rows.filter((row) => !row.alwaysLast)
 const tail = rows.filter((row) => row.alwaysLast)
 // 操作员自己加的非官方 bundle 保留在末尾（在 alwaysLast 之前）。
-const extra = previous.filter((name) => !core.includes(name) && !managed.has(name))
+const extra = previous.filter((name) => !(dropVoice && name === voiceBundle) && !core.includes(name) && !managed.has(name))
 const bundles = [...core, ...ordered.map((row) => row.name), ...extra, ...tail.map((row) => row.name)]
 manifest.dsh.profile.bundles = [...new Set(bundles)]
 fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n')
 console.log(`[seed-profile] bundles: ${manifest.dsh.profile.bundles.length} 项（插件 ${rows.length} 个）`)
-console.log(`[seed-profile] 语音输入: ${manifest.dsh.profile.bundles.includes(voiceBundle) ? '默认开启' : '已由操作员关闭'}`)
+console.log(`[seed-profile] 语音输入: ${manifest.dsh.profile.bundles.includes(voiceBundle) ? '已启用' : '默认关闭（可在插件页按需开启）'}`)
 JSEOF
 
 # ============ 3. cordis.patch.yml：默认禁用块（置于文件顶部） ============
@@ -320,7 +319,7 @@ const rows = (process.env.COMPONENTS ?? '').split('\n').filter((line) => line !=
 })
 const file = path.join(profileDir, '.dsh-offline-state.json')
 fs.writeFileSync(file, JSON.stringify({
-  seedVersion: 4,
+  seedVersion: 5,
   layout: 'components',
   dshVersion,
   components: Object.fromEntries(rows.map((row) => [row.name, row.version])),
