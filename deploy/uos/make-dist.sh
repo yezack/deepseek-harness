@@ -155,6 +155,12 @@ printf '%s\n' "$PKG_VERSION" > "$DIST/VERSION"
 echo "=== 3. installer 与清单 ==="
 cp "$BUILD/installer.sh" "$DIST/installer.sh"
 chmod 755 "$DIST/installer.sh"
+if [ -f "$BUILD/README.txt" ]; then
+  cp "$BUILD/README.txt" "$DIST/README.txt"
+  chmod 644 "$DIST/README.txt"
+else
+  echo "[警告] $BUILD/README.txt 不存在，介质将不带安装说明" >&2
+fi
 
 "$BUILD/node/bin/node" - "$DIST" "$PKG_VERSION" "$DSH_VER" "$STAGE/components.list" "$STAGE/plugins.list" <<'JSEOF'
 const fs = require('node:fs')
@@ -247,6 +253,7 @@ const files = fs.readdirSync(path.join(dist, 'components'))
   .sort()
   .map((file) => `components/${file}`)
 files.push('distribution.json', 'VERSION')
+if (fs.existsSync(path.join(dist, 'README.txt'))) files.push('README.txt')
 fs.writeFileSync(path.join(dist, 'SHA256SUMS'), files.map((rel) => `${sha(path.join(dist, rel))}  ${rel}`).join('\n') + '\n')
 console.log(`  SHA256SUMS: ${files.length} 项`)
 JSEOF

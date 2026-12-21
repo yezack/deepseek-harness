@@ -19,8 +19,9 @@ dsh 0.3.0-rc.4 · Node.js 24.24.0 (linux-x64) · Electron 桌面壳
 ================================================================
   install.sh          安装入口：先做介质自检（SHA256SUMS），再交给 installer
   installer.sh        统一管理：apply / status / verify / rollback / remove / seed / doctor
+  README.txt          本文件（安装、参数与日常运维说明）
   distribution.json   组件清单（format 3：版本、sha256、policy、requires；manifest.json 为兼容别名）
-  SHA256SUMS          介质完整性清单（组件 + 清单 + VERSION）
+  SHA256SUMS          介质完整性清单（组件 + 清单 + VERSION + README）
   VERSION             分发版本（YYYYMMDD.HHMM）
   components/         每个组件一个 tar.gz（本体 + 每个插件各一个）
 
@@ -34,6 +35,42 @@ dsh 0.3.0-rc.4 · Node.js 24.24.0 (linux-x64) · Electron 桌面壳
 
   # 非交互
   sudo ./install.sh --yes
+
+安装参数（install.sh 把参数原样交给 installer.sh apply）：
+  --dry-run          只打印安装/升级计划，不改动磁盘，不需要 root
+  --yes, -y          非交互（脚本/批量部署）
+  --no-seed          安装后不重播 profile（调试用，一般不需要）
+  --dist DIR         指定离线介质目录（默认 install.sh 所在目录）
+  --help, -h         查看 installer.sh 的完整用法
+  注意：请在介质目录内执行，或直接写介质目录的绝对路径；例如
+  sudo /path/to/dsh-uos-dist-xxxx/install.sh
+
+高级命令（介质或已安装目录里的 installer.sh，等价于 install.sh 的后续步骤）：
+  sudo ./installer.sh apply                     自动判定全新安装或升级（install.sh 使用）
+  sudo ./installer.sh install all               全新安装（本体 + 全部插件）
+  sudo ./installer.sh install body              只安装本体（core/tools/scripts/shell）
+  sudo ./installer.sh install <插件名>          只安装/重装一个插件
+  sudo ./installer.sh upgrade [all|<组件>...]   按组件清单升级版本不同的组件
+  sudo ./installer.sh remove <插件名>...        卸载插件（默认禁用块与 profile 同步清理）
+  sudo ./installer.sh seed                      只重播 profile（不安装组件）
+  sudo ./installer.sh rollback [<generation>]   回退到上一代备份
+  ./installer.sh status [--json]                查看已装组件 vs 清单（只读）
+  ./installer.sh list                           查看清单内容（只读）
+  ./installer.sh verify                         组件目录/软链/宿主包链接自检（只读）
+  ./installer.sh doctor                         调用已安装的 doctor.sh 自检
+  通用选项：--dist DIR（分发目录）、--dry-run、--yes/-y、--no-seed、--json
+
+环境变量（可选；sudo 默认清理环境，需用 sudo -E env ... 或 sudo env ... 传入）：
+  DSH_USER=uos             目标桌面用户（默认 sudo 调用者 SUDO_USER）；决定 profile 与桌面入口归属
+  DSH_HOME=/home/uos/.dsh  DSH 数据目录（默认目标用户的 ~/.dsh）
+  DSH_DEST=/deepseek-harness  安装根目录（core/app、plugins、plugins 数据）
+  DSH_DESKTOP=1            是否安装桌面壳/启动器；0=跳过（无桌面/服务器环境）
+  DSH_NODE_DIR=/var/tmp/dsh-node       Node 运行时副本目录
+  DSH_GLIBC_DIR=/var/tmp/dsh-glibc     兼容 glibc 目录
+  DSH_ELECTRON_DIR=/var/tmp/dsh-electron  Electron 壳目录
+  DSH_CHROME_PATH=...      渲染/MCP 用系统浏览器路径（默认按 360 企业版优先探测）
+  DSH_UPDATE_ENABLED=0 / DSH_UPDATE_AUTO_OPEN=0 / DSH_UPDATE_INTERVAL_MS=... 桌面壳更新检查
+  示例：sudo env DSH_USER=uos DSH_DESKTOP=0 ./install.sh --yes
 
 installer 的行为（组件分发 + 事务）：
   1. 介质自检（SHA256SUMS），失败即中止；
@@ -159,5 +196,20 @@ doctor 第 8 项会用 node-glibc 实测 univer 两个绑定是否可加载。
   - dshmarket 的"从市场安装新插件"、部分插件的"检查更新"需要 npm registry，
     离线不可用；已预装的插件功能不受影响。
   - 本介质不包含任何更新服务器配置（update.json / latest.json 均不再使用）。
+
+十三、语音输入（默认开启）
+================================================================
+  DSH 0.3.0 的语音输入插件（Voice Input）已默认加入 profile 的 bundle 列表：
+  @deepseek-ai/dsh-experimental-voice-input-bundle
+
+  - 输入框旁会显示麦克风按钮；
+  - 识别来源：已登录 DeepSeek 账号或配置 DeepSeek API key 时使用云端识别
+    （/v1/tools/asr）；否则使用本地 SenseVoice（需要准备模型，约 239MB INT8）；
+  - 本地模型默认缓存在 ~/.dsh 下（speech-to-text/sensevoice），首次使用/在
+    插件详情里点"下载并准备"时需要联网（Hugging Face 或 HF-Mirror）；纯离线
+    环境请提前准备模型缓存或改用已配置的 DeepSeek 账号/API key；
+  - 首次升级会自动启用一次；之后在 Web「插件」页可关闭/重新开启，关闭后
+    重新安装不会强行打开；
+  - Electron/浏览器首次使用麦克风时需要系统/窗口授权。
 
 ================================================================

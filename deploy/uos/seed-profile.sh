@@ -112,18 +112,29 @@ fi
 # ============ 2. profile/package.json：dependencies + bundles ============
 COMPONENTS="$COMPONENTS" "$NODE_BIN" - "$PROFILE/package.json" <<'JSEOF'
 const fs = require('node:fs')
+const path = require('node:path')
 const manifestFile = process.argv[2]
 const rows = (process.env.COMPONENTS ?? '').split('\n').filter((line) => line !== '').map((line) => {
   const [name, version, entryId, order, disabled, alwaysLast] = line.split('\t')
   return { name, version, entryId, order: Number(order), disabled: disabled === '1', alwaysLast: alwaysLast === '1' }
 })
 const base = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']
+const voiceBundle = '@deepseek-ai/dsh-experimental-voice-input-bundle'
+const profileDir = path.dirname(manifestFile)
 let manifest
+let fresh = false
 try {
   manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'))
 } catch (error) {
   if (error.code !== 'ENOENT') throw error
+  fresh = true
   manifest = { name: 'dsh-profile-web' }
+}
+let seedVersion = 0
+try {
+  seedVersion = JSON.parse(fs.readFileSync(path.join(profileDir, '.dsh-offline-state.json'), 'utf8')).seedVersion ?? 0
+} catch {
+  seedVersion = 0
 }
 manifest.private = true
 manifest.dependencies = { ...manifest.dependencies }
@@ -140,7 +151,15 @@ manifest.dsh = { ...manifest.dsh }
 manifest.dsh.profile = { ...manifest.dsh.profile }
 const previous = Array.isArray(manifest.dsh.profile.bundles) ? manifest.dsh.profile.bundles : []
 // 官方基座固定在最前；插件按 order；alwaysLast 的挪到末端（例如 ga-controller）。
-const core = [...new Set([...base, ...previous.filter((name) => name.startsWith('@deepseek-ai/'))])]
+let core = [...new Set([...base, ...previous.filter((name) => name.startsWith('@deepseek-ai/'))])]
+// 0.3.0 起语音输入（Voice Input）默认开启：新 profile 或首次从旧 seed 升级时加入；
+// 之后操作员在插件页关掉它，seed 不再强行加回来（seedVersion 已到 4）。
+if (fresh || seedVersion < 4) {
+  if (!core.includes(voiceBundle)) {
+    const at = core.indexOf('@deepseek-ai/dsh-web-app')
+    core.splice(at === -1 ? core.length : at + 1, 0, voiceBundle)
+  }
+}
 const ordered = rows.filter((row) => !row.alwaysLast)
 const tail = rows.filter((row) => row.alwaysLast)
 // 操作员自己加的非官方 bundle 保留在末尾（在 alwaysLast 之前）。
@@ -149,6 +168,7 @@ const bundles = [...core, ...ordered.map((row) => row.name), ...extra, ...tail.m
 manifest.dsh.profile.bundles = [...new Set(bundles)]
 fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n')
 console.log(`[seed-profile] bundles: ${manifest.dsh.profile.bundles.length} 项（插件 ${rows.length} 个）`)
+console.log(`[seed-profile] 语音输入: ${manifest.dsh.profile.bundles.includes(voiceBundle) ? '默认开启' : '已由操作员关闭'}`)
 JSEOF
 
 # ============ 3. cordis.patch.yml：默认禁用块（置于文件顶部） ============
@@ -300,7 +320,7 @@ const rows = (process.env.COMPONENTS ?? '').split('\n').filter((line) => line !=
 })
 const file = path.join(profileDir, '.dsh-offline-state.json')
 fs.writeFileSync(file, JSON.stringify({
-  seedVersion: 3,
+  seedVersion: 4,
   layout: 'components',
   dshVersion,
   components: Object.fromEntries(rows.map((row) => [row.name, row.version])),

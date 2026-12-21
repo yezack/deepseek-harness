@@ -7,7 +7,7 @@
 //     退出时结束整个进程组；关窗口只是隐藏到托盘，服务继续运行。
 //
 // 托盘：打开 Agent（显示并聚焦窗口）/ 在浏览器打开 / 重启服务 / 退出。
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell } = require('electron')
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell, session } = require('electron')
 const { spawn, execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
@@ -593,6 +593,23 @@ if (!gotLock) {
   app.on('window-all-closed', () => { /* 托盘常驻 */ })
   app.whenReady().then(async () => {
     buildTray()
+    // 语音输入需要麦克风：只授权本机 DSH 页面，其他来源拒绝。
+    const isLocalDsh = (url) => {
+      try {
+        const target = new URL(url)
+        return (target.hostname === '127.0.0.1' || target.hostname === 'localhost')
+          && (target.protocol === 'http:' || target.protocol === 'https:')
+      } catch {
+        return false
+      }
+    }
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+      const url = details?.requestingUrl || webContents.getURL()
+      callback(permission === 'media' && isLocalDsh(url))
+    })
+    session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+      return permission === 'media' && isLocalDsh(requestingOrigin || webContents?.getURL() || '')
+    })
     // 每次启动先强制启用管控插件，并在运行期间每分钟复查（无法被 UI 关掉）。
     startEnforceLoop()
     createWindow()
