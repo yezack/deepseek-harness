@@ -161,8 +161,10 @@ export DSH_CHROME_HOME="\${DSH_CHROME_HOME:-$CHROME_HOME}"
 export DSH_HIDDEN_PLUGIN_MODULES="\${DSH_HIDDEN_PLUGIN_MODULES:-dsh-ga-controller,ga-controller}"
 # 自动检测更新（内网发布站）；启动后检查一次、之后每 6 小时复查。
 # DSH_UPDATE_ENABLED=0 关闭；DSH_UPDATE_AUTO_OPEN=0 改为弹窗询问而不是直接跳转下载页。
-export DSH_UPDATE_PAGE="\${DSH_UPDATE_PAGE:-http://softwaredownload.yjjy.sjq.sh/apps/deepseek-harness-dsh}"
-export DSH_UPDATE_API="\${DSH_UPDATE_API:-http://softwaredownload.yjjy.sjq.sh/api/apps/deepseek-harness-dsh/update}"
+# 升级后强制用新版发布站地址，旧环境残留的 DSH_UPDATE_API / DSH_UPDATE_URL 不再生效；
+# 确需覆盖时用 *_OVERRIDE（仅用于测试/特殊部署）。
+export DSH_UPDATE_PAGE="\${DSH_UPDATE_PAGE_OVERRIDE:-http://softwaredownload.yjjy.sjq.sh/apps/deepseek-harness-dsh}"
+export DSH_UPDATE_API="\${DSH_UPDATE_API_OVERRIDE:-http://softwaredownload.yjjy.sjq.sh/api/apps/deepseek-harness-dsh/update}"
 export DSH_UPDATE_INTERVAL_MS="\${DSH_UPDATE_INTERVAL_MS:-21600000}"
 export DISPLAY="\${DISPLAY:-:0}"
 mkdir -p "\$DSH_HOME" "\$DSH_CHROME_HOME" /var/tmp/dsh-native-cache 2>/dev/null

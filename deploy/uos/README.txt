@@ -117,14 +117,20 @@ dsh-ga-controller 是强制启用的企业管控插件：
   - 服务端标记 force=true（当前版本低于最低支持版本）→ 弹出"必须更新"提示（前往下载 / 退出）；
   - 已是最新 / 网络不可达 / 响应异常 → 只写日志（~/.dsh-desktop.log），不影响使用。
 
-配置（start-web.sh 导出，也可在启动前用环境变量覆盖）：
+配置（start-web.sh 与 desktop.sh 都会导出）：
   DSH_UPDATE_ENABLED=0        关闭自动检查
   DSH_UPDATE_AUTO_OPEN=0      不自动跳转，改为弹窗询问
   DSH_UPDATE_INTERVAL_MS=...  检查间隔，默认 21600000（6 小时）
-  DSH_UPDATE_API / DSH_UPDATE_PAGE  自定义接口与下载页地址
+新版地址（softwaredownload 发布站）已强制写入启动脚本；旧环境里残留的
+DSH_UPDATE_API / DSH_UPDATE_URL 不再生效。确需测试覆盖时，在桌面壳启动前设置
+DSH_UPDATE_API_OVERRIDE / DSH_UPDATE_PAGE_OVERRIDE（不读旧变量名）。
 
 版本号取自安装树顶层 .installed-version 的 version 字段，即包构建戳（如 20261127.0630）；
 发布站按同样格式比较，所以"日期.时间"形式的构建戳天然大于旧版本。
+从低版本升级：旧版桌面壳的更新逻辑用 $DEST/update.json（默认 autoupdate.kxzd.sjq.sh
+的 latest.json），且老进程不重启会继续按旧接口轮询。新版安装器在升级桌面壳前会
+自动停止正在运行的旧壳，并在成功后把旧 update.json 改名为 update.json.retired-<代>；
+从桌面入口重新打开后，客户端只访问本节的 softwaredownload 发布站 API。
 六、profile 配置（自动管理）
 ================================================================
 ~/.dsh/profiles/web/cordis.patch.yml 由安装器维护三段：

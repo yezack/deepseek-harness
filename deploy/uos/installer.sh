@@ -350,6 +350,23 @@ retire_legacy_univer() {
   echo "  已退役旧 fork 插件目录: @yezack/dsh-univer-office -> .bak-${gen}"
 }
 
+# The pre-component clients kept an update.json with a manifestUrl (by default
+# http://autoupdate.kxzd.sjq.sh/deepseek_harness/latest.json). The current
+# desktop shell checks the release portal API instead and never reads this file,
+# so retire it during upgrade to avoid leaving an old endpoint around. Running
+# old shells are stopped by component/shell/install.sh before the new shell is
+# unpacked; the next launch uses the new API.
+retire_legacy_update_config() {
+  local file="$DEST/update.json" backup gen
+  [ -f "$file" ] || return 0
+  grep -q '"manifestUrl"' "$file" 2>/dev/null || return 0
+  gen="$(current_gen)"
+  backup="$DEST/update.json.retired-${gen}"
+  if mv "$file" "$backup" 2>/dev/null; then
+    echo "  已停用旧版更新配置: update.json -> $(basename "$backup")（旧客户端使用的 manifestUrl 不再生效）"
+  fi
+}
+
 journal_commit() {
   local gen
   gen="$(( $(current_gen) + 1 ))"
@@ -774,6 +791,7 @@ cmd_install() {
   persist_manifest
   journal_commit
   retire_legacy_univer
+  retire_legacy_update_config
   echo "RESULT done"
 }
 
@@ -806,6 +824,7 @@ cmd_upgrade() {
   persist_manifest
   journal_commit
   retire_legacy_univer
+  retire_legacy_update_config
   echo "RESULT done"
 }
 

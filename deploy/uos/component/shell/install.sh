@@ -55,6 +55,30 @@ if [ -z "$ELECTRON_ZIP" ]; then
   exit 0
 fi
 
+# ---------- 0. 停止正在运行的旧桌面壳 ----------
+# Low-version clients kept the old updater (autoupdate.kxzd.sjq.sh/latest.json)
+# in their long-lived Electron process. Replacing the files on disk does not stop
+# that process; it would keep polling the old API until it is restarted. Stop it
+# before replacing ELECTRON_DIR so the next launch loads the new shell (and the
+# new release-portal API). SIGTERM is already handled by the shell to stop the
+# DSH service cleanly.
+stop_running_shell() {
+  pgrep -f "$ELECTRON_DIR/electron" >/dev/null 2>&1 || return 0
+  echo "      停止正在运行的旧桌面壳（升级后将使用新版更新接口）..."
+  pkill -TERM -f "$ELECTRON_DIR/electron" 2>/dev/null || true
+  local i=0
+  while [ "$i" -lt 20 ]; do
+    pgrep -f "$ELECTRON_DIR/electron" >/dev/null 2>&1 || break
+    sleep 0.25
+    i=$((i + 1))
+  done
+  if pgrep -f "$ELECTRON_DIR/electron" >/dev/null 2>&1; then
+    pkill -KILL -f "$ELECTRON_DIR/electron" 2>/dev/null || true
+    sleep 0.2
+  fi
+}
+stop_running_shell
+
 # ---------- 1. Electron 运行时 + 壳代码 ----------
 echo "[1/2] 安装 Electron 运行时与壳代码 ..."
 rm -rf "$ELECTRON_DIR"; mkdir -p "$ELECTRON_DIR"
@@ -71,6 +95,12 @@ cat > "$DEST/desktop.sh" <<DESKTOP_LAUNCH
 export DISPLAY="\${DISPLAY:-:0}"
 export DSH_DEST="$DEST"
 export DSH_HOME="\${DSH_HOME:-\$HOME/.dsh}"
+# 强制使用新版发布站地址：旧版本环境里可能还残留 DSH_UPDATE_API（旧
+# autoupdate.kxzd.sjq.sh）或 DSH_UPDATE_URL，这里用新的 *_OVERRIDE 变量，
+# 不再读取旧名，以免升级后仍去请求旧接口。
+export DSH_UPDATE_PAGE="\${DSH_UPDATE_PAGE_OVERRIDE:-http://softwaredownload.yjjy.sjq.sh/apps/deepseek-harness-dsh}"
+export DSH_UPDATE_API="\${DSH_UPDATE_API_OVERRIDE:-http://softwaredownload.yjjy.sjq.sh/api/apps/deepseek-harness-dsh/update}"
+export DSH_UPDATE_INTERVAL_MS="\${DSH_UPDATE_INTERVAL_MS:-21600000}"
 exec "$ELECTRON_DIR/electron" --no-sandbox "$ELECTRON_DIR/app" "\$@"
 DESKTOP_LAUNCH
 chmod 755 "$DEST/desktop.sh"
@@ -112,3 +142,4 @@ else
 fi
 
 echo "== 桌面壳组件安装完成（$DEST/desktop.sh）=="
+echo "      若旧桌面壳正在运行，已停止；请从桌面入口重新打开 DeepSeek Harness。"
