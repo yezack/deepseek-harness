@@ -81,7 +81,36 @@ bundle，播种时会自动清掉，不影响普通文本输入。
      补丁，内网无本地算力时建议直接用云端 API。
    - 附加包不包含这 239MB 的模型文件。
 
-六、升级、关闭与恢复
+六、为什么附加包只有 11.3MB，而界面提示约 1GB？
+----------------------------------------------------------------
+附加包 11.3MB 只是"程序"：8 个语音 npm 包（UI、Provider、sherpa-onnx
+原生运行库等），压缩前约 34MB，压缩后约 11.3MB。它不含本地识别模型。
+
+本地 SenseVoice 的模型是启用后在"下载并准备"时另外下载的（不入附加包）：
+  默认 precision=int8（推荐）：
+    model.int8.onnx   239,233,841 字节（228.2 MiB）
+    tokens.txt            315,894 字节
+    silero_vad.onnx     1,807,522 字节
+    合计约 241.4MB（230.2 MiB）
+  precision=fp32（较大的参考权重）：
+    model.onnx        937,617,178 字节（894.2 MiB）
+    tokens + VAD        约 2.1MB
+    合计约 939.7MB（896.2 MiB）
+  如果 int8 和 fp32 都下过，缓存加起来约 1.18GB，看起来就是"1G多"。
+
+界面上的"建议预留约 1 GB，包含模型、运行时和下载缓存"来自
+setupEstimate（int8=1,000,000,000 字节；fp32=2,000,000,000 字节），
+是磁盘/内存预留估算（含内存占用与下载临时空间），不是实际下载大小。
+默认 int8 实际只下载约 231 MiB。
+
+如果已登录 DeepSeek 账号或配置了 DeepSeek API Key，defaultProvider=auto
+会优先用云端 DeepSeek ASR（/v1/tools/asr），无需下载本地模型；
+只有两个云端凭据都没有、或显式选择本地 SenseVoice 时才需要准备模型。
+本附加包不含模型离线包；完全离线且要本地识别时需要另行准备模型文件
+（INT8 约 230MB；目前 UOS 20 glibc 2.28 仍需先解决 sherpa-onnx 的
+GLIBC_2.32 / GLIBCXX_3.4.29 兼容问题）。
+
+七、升级、关闭与恢复
 ----------------------------------------------------------------
 - 主包升级（DSH 版本不变，如 0.3.0-rc.4 内换新构建）：主包会替换 app/，
   installer.sh 会在 seed-profile 前从 /deepseek-harness/voice-input/payload
@@ -95,7 +124,7 @@ bundle，播种时会自动清掉，不影响普通文本输入。
 - 如果手动删除了 /deepseek-harness/voice-input/payload，主包升级不会恢复
   语音输入，需要重新安装本附加包。
 
-七、检查安装是否成功
+八、检查安装是否成功
 ----------------------------------------------------------------
   /deepseek-harness/node/bin/node -e \
     "console.log(require('/home/uos/.dsh/profiles/web/package.json').dsh.profile.bundles.includes('@deepseek-ai/dsh-experimental-voice-input-bundle'))"
@@ -104,7 +133,7 @@ bundle，播种时会自动清掉，不影响普通文本输入。
   ls /deepseek-harness/voice-input/version
 重启后在 Web 输入框工具栏出现麦克风「开始录音」按钮；点击即可录音/转写（需先配置识别来源）。
 
-八、常见问题
+九、常见问题
 ----------------------------------------------------------------
 - 报「版本不匹配：当前 DSH x，语音输入附加包 y」：拿错附加包版本，请用与
   当前 DSH 匹配的额外包。
