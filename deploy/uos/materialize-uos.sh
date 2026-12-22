@@ -102,24 +102,29 @@ for (const e of extras) {
   const spec = e.spec
     ? 'file:' + path.resolve(bundleDir, e.spec.replace(/^file:/, ''))
     : e.version;
-  console.log(`${e.name}\t${spec}`);
+  const npmOverrides = e.npmOverrides ? JSON.stringify(e.npmOverrides) : '';
+  console.log(`${e.name}\t${spec}\t${npmOverrides}`);
 }
 JSEOF
 PLUGIN_COUNT=0
-while IFS=$'\t' read -r name spec; do
+while IFS=$'\t' read -r name spec npm_overrides; do
   [ -n "$name" ] || continue
   dir="$PLUGINS_BUILD/$(echo "$name" | tr '/@' '__')"
   echo "  --- $name"
   mkdir -p "$dir"
   printf '%s\n' "$name" > "$dir/.component-name"
-  cat > "$dir/package.json" <<PLUGINPKG
-{
-  "name": "dsh-plugin-component-$(echo "$name" | tr '/@' '__')",
-  "version": "0.0.0",
-  "private": true,
-  "dependencies": { "$name": "$spec" }
+  "$NODE" - "$dir/package.json" "$name" "$spec" "$npm_overrides" <<'JSEOF'
+const fs = require('fs')
+const [file, name, spec, overrides] = process.argv.slice(2)
+const pkg = {
+  name: 'dsh-plugin-component-' + name.replace(/[/@]/g, '_'),
+  version: '0.0.0',
+  private: true,
+  dependencies: { [name]: spec }
 }
-PLUGINPKG
+if (overrides) pkg.overrides = JSON.parse(overrides)
+fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n')
+JSEOF
   ( cd "$dir" && "$NODE" "$NPM" install --no-audit --no-fund --legacy-peer-deps --ignore-scripts \
       --install-strategy=nested --registry "$NPM_REGISTRY" --loglevel=silent 2>&1 | tail -3 )
   # 自包含化：npm 即便给了 --install-strategy=nested 也可能把依赖提升到树根。
@@ -215,9 +220,10 @@ link_plugin_for_patch() {
 }
 link_plugin_for_patch "@yezack/dsh-remote-mobile"
 link_plugin_for_patch "dsh-better-workspace"
-link_plugin_for_patch "@yezack/dsh-univer-office"
+link_plugin_for_patch "dsh-univer-office"
 "$NODE" "$BUILD/patch-remote-mobile.mjs" "$PLUGIN_PATCH_ROOT"
 "$NODE" "$BUILD/patch-better-workspace.mjs" "$PLUGIN_PATCH_ROOT"
+"$NODE" "$BUILD/patch-univer-upstream-compat.mjs" "$PLUGIN_PATCH_ROOT"
 "$NODE" "$BUILD/patch-puppeteer-legacy-autoattach.mjs" "$PLUGIN_PATCH_ROOT"
 rm -rf "$PLUGIN_PATCH_ROOT"
 

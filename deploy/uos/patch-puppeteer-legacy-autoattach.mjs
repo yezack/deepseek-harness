@@ -21,7 +21,14 @@ if (appDir === undefined) {
   process.exit(1)
 }
 
-const pluginRoot = path.join(appDir, 'node_modules', '@yezack', 'dsh-univer-office')
+const pluginRoot = [
+  path.join(appDir, 'node_modules', 'dsh-univer-office'),
+  path.join(appDir, 'node_modules', '@yezack', 'dsh-univer-office'),
+].find((candidate) => fs.existsSync(path.join(candidate, 'package.json')))
+if (pluginRoot === undefined) {
+  console.error(`[patch-puppeteer] 未找到 univer-office 插件目录（${appDir}）`)
+  process.exit(1)
+}
 const puppeteerRoot = path.join(pluginRoot, 'node_modules', 'puppeteer-core')
 const manifestFile = path.join(puppeteerRoot, 'package.json')
 if (!fs.existsSync(manifestFile)) {

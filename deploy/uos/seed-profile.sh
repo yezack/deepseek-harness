@@ -69,6 +69,14 @@ function walk(dir) {
 }
 walk(root)
 rows.sort((left, right) => left.order - right.order || left.name.localeCompare(right.name))
+// One-time migration: when the upstream dsh-univer-office package is installed,
+// the retired @yezack/dsh-univer-office fork directory (if upgraded in place)
+// must not be seeded as a second bundle with the same "univer" entry id.
+if (rows.some((row) => row.name === 'dsh-univer-office')) {
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    if (rows[i].name === '@yezack/dsh-univer-office') rows.splice(i, 1)
+  }
+}
 for (const row of rows) {
   console.log([row.name, row.version, row.entryId, row.order, row.disabled ? '1' : '0', row.alwaysLast ? '1' : '0', row.dir].join('\t'))
 }
@@ -85,6 +93,9 @@ if [ -f "$PROFILE/cordis.patch.yml" ]; then
 fi
 
 # ============ 1. profile/node_modules 软链 ============
+if printf '%s' "$COMPONENTS" | grep -q $'^dsh-univer-office\t'; then
+  rm -f "$MODULES/@yezack/dsh-univer-office"
+fi
 while IFS=$'\t' read -r name _version _entryId _order _disabled _alwaysLast source_dir; do
   [ -n "$name" ] || continue
   [ -d "$source_dir" ] || continue
@@ -162,7 +173,8 @@ if (dropVoice) {
 const ordered = rows.filter((row) => !row.alwaysLast)
 const tail = rows.filter((row) => row.alwaysLast)
 // 操作员自己加的非官方 bundle 保留在末尾（在 alwaysLast 之前）。
-const extra = previous.filter((name) => !(dropVoice && name === voiceBundle) && !core.includes(name) && !managed.has(name))
+const dropLegacyUniver = managed.has('dsh-univer-office')
+const extra = previous.filter((name) => !(dropVoice && name === voiceBundle) && !(dropLegacyUniver && name === '@yezack/dsh-univer-office') && !core.includes(name) && !managed.has(name))
 const bundles = [...core, ...ordered.map((row) => row.name), ...extra, ...tail.map((row) => row.name)]
 manifest.dsh.profile.bundles = [...new Set(bundles)]
 fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n')

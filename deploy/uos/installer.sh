@@ -339,6 +339,17 @@ if removed:
 PYEOF
 }
 
+# Retire the superseded fork directory after a successful upstream univer install.
+# It is moved next to the normal generation backups so rollback/pruning rules apply.
+retire_legacy_univer() {
+  local old="$DEST/plugins/@yezack/dsh-univer-office" new="$DEST/plugins/dsh-univer-office" gen
+  [ -d "$new" ] && [ -d "$old" ] || return 0
+  gen="$(current_gen)"
+  mv "$old" "${old}.bak-${gen}" 2>/dev/null || return 0
+  rmdir "$DEST/plugins/@yezack" 2>/dev/null || true
+  echo "  已退役旧 fork 插件目录: @yezack/dsh-univer-office -> .bak-${gen}"
+}
+
 journal_commit() {
   local gen
   gen="$(( $(current_gen) + 1 ))"
@@ -762,6 +773,7 @@ cmd_install() {
   if [ "$failed" -ne 0 ]; then journal_abort; echo "ERROR 有 $failed 个步骤失败（已回滚）"; return 1; fi
   persist_manifest
   journal_commit
+  retire_legacy_univer
   echo "RESULT done"
 }
 
@@ -793,6 +805,7 @@ cmd_upgrade() {
   if [ "$failed" -ne 0 ]; then journal_abort; echo "ERROR 有 $failed 个组件升级失败（已回滚）"; return 1; fi
   persist_manifest
   journal_commit
+  retire_legacy_univer
   echo "RESULT done"
 }
 

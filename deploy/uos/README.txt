@@ -158,6 +158,11 @@ univer 的截图/PDF 渲染固定使用 puppeteer-core 25.11.0（与 chrome-devt
 fork 同版本），离线构建时会对它打一个 Chrome<111 的 TargetFilter 兼容补丁：
 360（内核 108-110）上移除 Target.setAutoAttach 的 filter，页面 target 才能正常
 attach；现代浏览器（>=111）保持原行为。补丁在构建期完成，运行时无需额外设置。
+univer-office 已改用上游官方包 dsh-univer-office@0.8.2（不再使用 @yezack fork）。
+离线构建时对它保留旧 fork 的两项部署兼容修正：Gateway / Unit Content Worker
+接回 UNIVER_NODE_BINARY（UOS 20 走 node-glibc）；浮窗上限从上游默认的 3 调回 1，
+避免一次会话编辑多个文件时同时加载多个 Univer 实例。上游 0.8.2 的审阅卡片已自带
+折叠/历史回合卸载 iframe 的按需加载行为。
 
 八、桌面壳
 ================================================================

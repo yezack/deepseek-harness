@@ -11,7 +11,7 @@
     "dsh-mnemon": { "entryId": "mnemon", "order": 85 },
     "@huanlin/dsh-plugin-better-locale": { "entryId": "better-locale", "order": 90 },
     "dsh-session-manager": { "entryId": "dsh-session-manager", "order": 100 },
-    "@yezack/dsh-univer-office": { "entryId": "univer", "order": 110 },
+    "dsh-univer-office": { "entryId": "univer", "order": 110 },
     "@yezack/dsh-temp-workspace": { "entryId": "dsh-temp-workspace", "order": 120 },
     "@yezack/dsh-remote-mobile": { "entryId": "remote-mobile", "order": 130 },
     "dsh-ga-controller": { "entryId": "ga-controller", "order": 900, "alwaysLast": true }
