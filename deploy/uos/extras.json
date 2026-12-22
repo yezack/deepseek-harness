@@ -10,7 +10,7 @@
   { "name": "dsh-mnemon", "version": "0.5.71" },
   { "name": "dsh-session-manager", "version": "0.8.1" },
   { "name": "dsh-univer-office", "version": "0.8.2", "npmOverrides": { "puppeteer-core": "25.11.0" } },
-  { "name": "@yezack/dsh-temp-workspace", "version": "0.2.6" },
+  { "name": "@yezack/dsh-temp-workspace", "version": "0.2.7" },
   { "name": "@yezack/dsh-remote-mobile", "spec": "file:extras/yezack-dsh-remote-mobile-1.10.0.tgz" },
   { "name": "dsh-ga-controller", "spec": "file:extras/dsh-ga-controller-0.1.0.tgz" },
   {
