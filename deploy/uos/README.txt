@@ -212,20 +212,26 @@ doctor 第 8 项会用 node-glibc 实测 univer 两个绑定是否可加载。
     离线不可用；已预装的插件功能不受影响。
   - 本介质不包含任何更新服务器配置（update.json / latest.json 均不再使用）。
 
-十三、语音输入（默认关闭，可按需开启并配置 API）
+十三、语音输入（独立离线附加包，主包不再携带）
 ================================================================
   DSH 0.3.0 自带可选插件 Voice Input（@deepseek-ai/dsh-experimental-voice-input-bundle），
-  安装树里已经带了它，但默认不启用（本版已把默认项移除；不占本地算力）。
+  但主包为了不在每次升级时携带约 34MB 的语音依赖（sherpa-onnx 等），不再
+  包含它。需要语音输入时，另行安装同版本的语音输入离线附加包：
+      dsh-uos-voice-input-0.3.0-rc.4.tar.gz
+      tar xzf dsh-uos-voice-input-0.3.0-rc.4.tar.gz
+      cd dsh-uos-voice-input-0.3.0-rc.4 && sudo ./install.sh
+  附加包把语音输入相关包安装到 /deepseek-harness/app/node_modules，并在
+  /deepseek-harness/voice-input/payload 留一份持久副本；之后主包升级只要 DSH
+  版本没变，installer 会自动恢复。DSH 升到新版本时请使用同版本的新附加包。
+  安装后重启桌面壳；不用时可在 Web 左侧「插件」→ Voice Input / 语音输入 关闭。
 
-  以后要开启：
-    1. Web 左侧「插件」→ 找到 Voice Input / 语音输入 → 打开；
-    2. 识别走云端 DeepSeek API：登录 DeepSeek 账号或在 DSH 设置里配置
+  识别来源：
+    1. 识别走云端 DeepSeek API：登录 DeepSeek 账号或在 DSH 设置里配置
        DeepSeek API key（/v1/tools/asr），无需本地算力；
-    3. 本地 SenseVoice 方案：CPU 推理（sherpa-onnx，INT8 模型约 239MB，默认
+    2. 本地 SenseVoice 方案：CPU 推理（sherpa-onnx，INT8 模型约 239MB，默认
        2 线程，不需要 GPU；模型需联网从 Hugging Face / HF-Mirror 下载，或
        提前准备缓存）。UOS 20 的 glibc 2.28 还需要补 libstdc++/兼容运行时，
        当前未打这个补丁，内网无本地算力时建议直接使用云端 API。
-  关闭状态不影响普通文本输入；开启后可随时在插件页关闭。Electron 已配置
-  本机页面麦克风授权，首次录音时仍按系统提示授权。
+  Electron 已配置本机页面麦克风授权，首次录音时仍按系统提示授权。
 
 ================================================================

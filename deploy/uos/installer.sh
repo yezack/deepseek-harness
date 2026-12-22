@@ -367,6 +367,33 @@ retire_legacy_update_config() {
   fi
 }
 
+# Voice Input is an optional offline add-on ($DEST/voice-input/payload). Main
+# upgrades replace the app tree, so restore the add-on's packages when their
+# recorded DSH version matches the newly installed one. A version mismatch
+# disables the restore (the operator must install the matching add-on).
+restore_voice_addon() {
+  local payload="$DEST/voice-input/payload" recorded current
+  [ -d "$payload" ] || return 0
+  recorded="$(cat "$DEST/voice-input/version" 2>/dev/null || true)"
+  current="$(python3 - "$DEST/app/node_modules/@deepseek-ai/dsh/package.json" <<'PYEOF' 2>/dev/null
+import json, sys
+try:
+    print(json.load(open(sys.argv[1])).get('version', ''))
+except Exception:
+    pass
+PYEOF
+)"
+  if [ -n "$current" ] && [ -n "$recorded" ] && [ "$recorded" != "$current" ]; then
+    echo "  [提示] 语音输入附加包版本 $recorded 与当前 DSH $current 不一致，未恢复；请安装匹配的语音输入附加包"
+    return 0
+  fi
+  cp -a "$payload/." "$DEST/app/node_modules/" 2>/dev/null || {
+    echo "  [警告] 恢复语音输入附加包失败（$payload）" >&2
+    return 0
+  }
+  echo "  已恢复语音输入附加包（$recorded）"
+}
+
 journal_commit() {
   local gen
   gen="$(( $(current_gen) + 1 ))"
@@ -786,6 +813,7 @@ cmd_install() {
     fi
     i=$((i + 1))
   done
+  restore_voice_addon
   seed_profile || failed=$((failed + 1))
   if [ "$failed" -ne 0 ]; then journal_abort; echo "ERROR 有 $failed 个步骤失败（已回滚）"; return 1; fi
   persist_manifest
@@ -819,6 +847,7 @@ cmd_upgrade() {
     fi
     i=$((i + 1))
   done
+  restore_voice_addon
   seed_profile || failed=$((failed + 1))
   if [ "$failed" -ne 0 ]; then journal_abort; echo "ERROR 有 $failed 个组件升级失败（已回滚）"; return 1; fi
   persist_manifest

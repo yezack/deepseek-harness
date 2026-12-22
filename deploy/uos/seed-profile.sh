@@ -121,7 +121,7 @@ if [ -d "$MODULES" ]; then
 fi
 
 # ============ 2. profile/package.json：dependencies + bundles ============
-COMPONENTS="$COMPONENTS" "$NODE_BIN" - "$PROFILE/package.json" <<'JSEOF'
+COMPONENTS="$COMPONENTS" DSH_DEST="$DEST" "$NODE_BIN" - "$PROFILE/package.json" <<'JSEOF'
 const fs = require('node:fs')
 const path = require('node:path')
 const manifestFile = process.argv[2]
@@ -163,23 +163,26 @@ manifest.dsh.profile = { ...manifest.dsh.profile }
 const previous = Array.isArray(manifest.dsh.profile.bundles) ? manifest.dsh.profile.bundles : []
 // 官方基座固定在最前；插件按 order；alwaysLast 的挪到末端（例如 ga-controller）。
 let core = [...new Set([...base, ...previous.filter((name) => name.startsWith('@deepseek-ai/'))])]
-// 语音输入（Voice Input）默认关闭：内置可选 bundle 仍在安装树里，操作员可在
-// 插件页按需开启并配置 API。20261221.0121 曾默认开启过（seedVersion 4），
-// 本版对那批 profile 做一次性移除；之后手动开启会由 previous 保留。
-const dropVoice = seedVersion === 4
-if (dropVoice) {
-  core = core.filter((name) => name !== voiceBundle)
-}
+// 语音输入是独立离线附加包（dsh-uos-voice-input-*.tar.gz）：主包不带它，
+// 只有附加包的文件实际安装到 app/node_modules 时才保留 profile 里的 bundle。
+// 主包升级会替换 app/；installer 会从 $DEST/voice-input/payload 恢复已装的
+// 附加包。若附加包没装而 profile 有残留，就清掉，避免启动时报 bundle 缺失。
+const voiceInstalled = (() => {
+  const dest = process.env.DSH_DEST
+  return typeof dest === 'string' && dest !== ''
+    && fs.existsSync(path.join(dest, 'app', 'node_modules', '@deepseek-ai', 'dsh-experimental-voice-input-bundle', 'package.json'))
+})()
+if (!voiceInstalled) core = core.filter((name) => name !== voiceBundle)
 const ordered = rows.filter((row) => !row.alwaysLast)
 const tail = rows.filter((row) => row.alwaysLast)
 // 操作员自己加的非官方 bundle 保留在末尾（在 alwaysLast 之前）。
 const dropLegacyUniver = managed.has('dsh-univer-office')
-const extra = previous.filter((name) => !(dropVoice && name === voiceBundle) && !(dropLegacyUniver && name === '@yezack/dsh-univer-office') && !core.includes(name) && !managed.has(name))
+const extra = previous.filter((name) => !(dropLegacyUniver && name === '@yezack/dsh-univer-office') && !(!voiceInstalled && name === voiceBundle) && !core.includes(name) && !managed.has(name))
 const bundles = [...core, ...ordered.map((row) => row.name), ...extra, ...tail.map((row) => row.name)]
 manifest.dsh.profile.bundles = [...new Set(bundles)]
 fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n')
 console.log(`[seed-profile] bundles: ${manifest.dsh.profile.bundles.length} 项（插件 ${rows.length} 个）`)
-console.log(`[seed-profile] 语音输入: ${manifest.dsh.profile.bundles.includes(voiceBundle) ? '已启用' : '默认关闭（可在插件页按需开启）'}`)
+console.log(`[seed-profile] 语音输入: ${manifest.dsh.profile.bundles.includes(voiceBundle) ? '已启用（独立附加包）' : (voiceInstalled ? '已安装但未启用（可在插件页开启）' : '未安装（可选离线附加包）')}`)
 JSEOF
 
 # ============ 3. cordis.patch.yml：默认禁用块（置于文件顶部） ============
@@ -331,7 +334,7 @@ const rows = (process.env.COMPONENTS ?? '').split('\n').filter((line) => line !=
 })
 const file = path.join(profileDir, '.dsh-offline-state.json')
 fs.writeFileSync(file, JSON.stringify({
-  seedVersion: 5,
+  seedVersion: 7,
   layout: 'components',
   dshVersion,
   components: Object.fromEntries(rows.map((row) => [row.name, row.version])),

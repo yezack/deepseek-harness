@@ -22,6 +22,7 @@ PLUGINS_BUILD="$BUILD/plugins-build"
 EXTRAS="${EXTRAS:-$BUILD/extras.json}"
 COMPONENTS_META="${COMPONENTS_META:-$BUILD/components.json}"
 DIST="$BUILD/dist"
+VOICE_DIST="$BUILD/voice-dist"
 STAGE="$BUILD/.dist-stage"
 VER_FILE="$APP/node_modules/@deepseek-ai/dsh/package.json"
 
@@ -42,7 +43,7 @@ case "$PKG_VERSION" in
 esac
 echo "=== 打包组件分发 dsh $DSH_VER / 分发版本 $PKG_VERSION ==="
 
-rm -rf "$DIST" "$STAGE"
+rm -rf "$DIST" "$VOICE_DIST" "$STAGE"
 mkdir -p "$DIST/components" "$STAGE"
 
 # tar 需要"同一个 package/ 前缀 + payload 里的目录是多 GB 的树"，直接复制代价太大：
@@ -55,6 +56,19 @@ slugOf() { printf '%s' "$1" | sed 's/^@//; s#/#-#g'; }
 # ---------- 主体组件：core / tools / scripts / shell ----------
 # 拆分目的：改一行脚本只发 scripts（几十 KB），不必重下 1.7GB 本体。
 # core/tools/shell 的版本跟随分发版本；scripts 的版本取脚本内容哈希，内容没变就不会重装。
+
+# 语音输入是独立离线附加包（见文件末尾 voice-dist）。主 core 组件不携带这些包，
+# 免得每次 DSH 版本升级都背着 sherpa-onnx 等约 34MB 的语音依赖。
+VOICE_PACKAGES=(
+  '@deepseek-ai/dsh-experimental-voice-input-bundle'
+  '@deepseek-ai/dsh-experimental-client-ui-voice-input'
+  '@deepseek-ai/dsh-experimental-speech-to-text'
+  '@deepseek-ai/dsh-experimental-speech-to-text-sensevoice'
+  '@deepseek-ai/dsh-experimental-api-speech-to-text'
+  '@deepseek-ai/dsh-speech-to-text-deepseek'
+  'sherpa-onnx-node'
+  'sherpa-onnx-linux-x64'
+)
 echo "=== 1. 主体组件（core/tools/scripts/shell）==="
 mkdir -p "$STAGE/components"
 : > "$STAGE/components.list"
@@ -93,7 +107,15 @@ fs.writeFileSync(file, JSON.stringify({
 }, null, 2) + '\n')
 JSEOF
   tarfile="$DIST/components/$slug-$version.tar.gz"
-  tar czhf "$tarfile" -C "$work" package/component.json package/install.sh package/payload
+  if [ "$name" = "@deepseek-ai/dsh-core" ]; then
+    local excludes=()
+    for voice_pkg in "${VOICE_PACKAGES[@]}"; do
+      excludes+=("--exclude=package/payload/app/node_modules/$voice_pkg")
+    done
+    tar czhf "$tarfile" "${excludes[@]}" -C "$work" package/component.json package/install.sh package/payload
+  else
+    tar czhf "$tarfile" -C "$work" package/component.json package/install.sh package/payload
+  fi
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$kind" "$version" "$order" "components/$(basename "$tarfile")" "$requires" >> "$STAGE/components.list"
   echo "  组件: $(basename "$tarfile") ($(du -h "$tarfile" | cut -f1))"
 }
@@ -281,6 +303,27 @@ echo "RESULT ok medium-verified"
 exec bash "$HERE/installer.sh" apply --dist "$HERE" "$@"
 WRAPPER
 chmod 755 "$DIST/install.sh"
+
+# ---------- 语音输入独立离线附加包 ----------
+echo "=== 3c. 语音输入附加包（独立于主包）==="
+VOICE_WORK="$STAGE/voice-addon"
+mkdir -p "$VOICE_WORK/payload/@deepseek-ai" "$VOICE_DIST"
+for voice_pkg in "${VOICE_PACKAGES[@]}"; do
+  voice_src="$APP/node_modules/$voice_pkg"
+  if [ ! -d "$voice_src" ]; then
+    echo "[错误] 构建树缺少语音输入包：$voice_src" >&2
+    exit 1
+  fi
+  mkdir -p "$VOICE_WORK/payload/$(dirname "$voice_pkg")"
+  ln -s "$voice_src" "$VOICE_WORK/payload/$voice_pkg"
+done
+cp "$BUILD/voice-addon/install.sh" "$VOICE_WORK/install.sh"
+chmod 755 "$VOICE_WORK/install.sh"
+cp "$BUILD/voice-addon/README.txt" "$VOICE_WORK/README.txt"
+VOICE_FILE="dsh-uos-voice-input-$DSH_VER.tar.gz"
+tar czhf "$VOICE_DIST/$VOICE_FILE" -C "$VOICE_WORK" install.sh README.txt payload
+( cd "$VOICE_DIST" && sha256sum "$VOICE_FILE" > "$VOICE_FILE.sha256" && cp "$VOICE_FILE.sha256" SHA256SUMS )
+echo "  语音输入附加包: $VOICE_DIST/$VOICE_FILE ($(du -h "$VOICE_DIST/$VOICE_FILE" | cut -f1))"
 
 echo "=== 4. 结果 ==="
 ls -lh "$DIST" | head -10
