@@ -159,10 +159,10 @@ fork 同版本），离线构建时会对它打一个 Chrome<111 的 TargetFilte
 360（内核 108-110）上移除 Target.setAutoAttach 的 filter，页面 target 才能正常
 attach；现代浏览器（>=111）保持原行为。补丁在构建期完成，运行时无需额外设置。
 univer-office 已改用上游官方包 dsh-univer-office@0.8.2（不再使用 @yezack fork）。
-离线构建时对它保留旧 fork 的两项部署兼容修正：Gateway / Unit Content Worker
-接回 UNIVER_NODE_BINARY（UOS 20 走 node-glibc）；浮窗上限从上游默认的 3 调回 1，
-避免一次会话编辑多个文件时同时加载多个 Univer 实例。上游 0.8.2 的审阅卡片已自带
-折叠/历史回合卸载 iframe 的按需加载行为。
+离线构建时对它保留旧 fork 的三项部署兼容修正：Gateway / Unit Content Worker
+接回 UNIVER_NODE_BINARY（UOS 20 走 node-glibc）；浮窗上限从上游默认的 3 调回 1；
+审阅卡片只默认展开最新回合的最新文件（其余卡片折叠、不挂 iframe；历史回合/折叠时
+上游 0.8.2 本身也会释放 Viewer），避免一次会话编辑多个文件时同时加载多个 Univer 实例。
 
 八、桌面壳
 ================================================================
