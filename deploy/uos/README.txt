@@ -225,13 +225,19 @@ doctor 第 8 项会用 node-glibc 实测 univer 两个绑定是否可加载。
   版本没变，installer 会自动恢复。DSH 升到新版本时请使用同版本的新附加包。
   安装后重启桌面壳；不用时可在 Web 左侧「插件」→ Voice Input / 语音输入 关闭。
 
-  识别来源：
-    1. 识别走云端 DeepSeek API：登录 DeepSeek 账号或在 DSH 设置里配置
-       DeepSeek API key（/v1/tools/asr），无需本地算力；
-    2. 本地 SenseVoice 方案：CPU 推理（sherpa-onnx，INT8 模型约 239MB，默认
-       2 线程，不需要 GPU；模型需联网从 Hugging Face / HF-Mirror 下载，或
-       提前准备缓存）。UOS 20 的 glibc 2.28 还需要补 libstdc++/兼容运行时，
-       当前未打这个补丁，内网无本地算力时建议直接使用云端 API。
-  Electron 已配置本机页面麦克风授权，首次录音时仍按系统提示授权。
+    附加包含程序（8 个 npm 包）和默认的本地 SenseVoice INT8 模型（约 241MB
+    未压缩；不需要再联网下载；不含 FP32 的 896MB 参考权重）。安装脚本把模型
+    放到目标用户的 $DSH_HOME/speech-to-text/sensevoice/models/。
+    SenseVoice worker 复用主包 tools 组件提供的 node-glibc（DSH_NODE_GLIBC）+
+    /var/tmp/dsh-glibc（glibc 2.36 + libstdc++.so.6）；主包 tools 里的
+    glibc236.tar.gz 已含 Debian 12 libstdc++6，宿主 DSH 本体不受影响。
+
+    识别来源：
+      1. 识别走云端 DeepSeek API：登录 DeepSeek 账号或在 DSH 设置里配置
+         DeepSeek API key（/v1/tools/asr），无需本地算力；
+      2. 本地 SenseVoice：模型已随附加包准备，可完全离线；CPU 推理（sherpa-onnx，
+         默认 2 线程，不需要 GPU）。界面提示"建议预留约 1GB"是磁盘/内存估算，
+         INT8 实际文件约 241MB；FP32 模型约 940MB 另计。
+    Electron 已配置本机页面麦克风授权，首次录音时仍按系统提示授权。
 
 ================================================================

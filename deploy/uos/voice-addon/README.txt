@@ -5,22 +5,27 @@ DeepSeek Harness 语音输入离线附加包（UOS）使用说明
 sha256：见同目录的 dsh-uos-voice-input-0.3.0-rc.4.tar.gz.sha256
 （校验命令：sha256sum -c dsh-uos-voice-input-0.3.0-rc.4.tar.gz.sha256）
 
-一、这个包解决什么问题
+一、这个包是什么
 ----------------------------------------------------------------
 主 DSH 离线包不再携带语音输入相关的 npm 包（约 34MB，最大的是本地
 SenseVoice 的 sherpa-onnx 运行库 32MB）。语音输入改为本附加包单独安装，
-这样主包每次版本升级不必再带着语音依赖，保持轻量。
+这样主包每次版本升级不必再带着语音依赖。
 
-未安装本附加包时：主包默认不启用语音输入；profile 里如果残留旧的语音
-bundle，播种时会自动清掉，不影响普通文本输入。
-安装本附加包后：语音输入（Voice Input）启用，Web 界面出现麦克风入口。
+本附加包同时携带：
+  1) 语音输入程序（8 个 npm 包，约 11MB 压缩后的大小）；
+  2) 默认的本地 SenseVoice int8 识别模型（约 241MB，具体见第六节）。
+安装后在当前 UOS 20 上也能直接使用本地识别（复用已有的
+/var/tmp/dsh-node/bin/node-glibc + /var/tmp/dsh-glibc，不再需要下载模型）；
+云端 DeepSeek ASR 仍可用，登录 DeepSeek 账号或配置 API Key 即可。
 
 二、安装前条件
 ----------------------------------------------------------------
 1. 已安装主 DSH 离线包（默认 /deepseek-harness），并且至少启动过一次，
    让主安装器播种好 profile：/home/<用户>/.dsh/profiles/web/package.json。
-2. 本附加包与当前 DSH 版本一致（0.3.0-rc.4）。
-3. 用 sudo 运行；默认目标用户取 SUDO_USER。如果环境变量被清理或需要指定：
+2. 主包 tools 组件已安装（提供 /var/tmp/dsh-node/bin/node-glibc 与
+   /var/tmp/dsh-glibc，内含 glibc 2.36 + libstdc++.so.6，供 SenseVoice 使用）。
+3. 本附加包与当前 DSH 版本一致（0.3.0-rc.4）。
+4. 用 sudo 运行；默认目标用户取 SUDO_USER。如果环境变量被清理或需要指定：
    DSH_USER=<目标用户>      目标桌面用户（默认 sudo 调用者）
    DSH_HOME=<路径>          DSH 数据目录（默认 /home/<目标用户>/.dsh）
    DSH_DEST=<路径>          主安装目录（默认 /deepseek-harness）
@@ -34,13 +39,14 @@ bundle，播种时会自动清掉，不影响普通文本输入。
   tar xzf dsh-uos-voice-input-0.3.0-rc.4.tar.gz
   cd dsh-uos-voice-input-0.3.0-rc.4
 
-  # 可选：校验文件完整性
-  (先回到 tar.gz 所在目录再执行：sha256sum -c dsh-uos-voice-input-0.3.0-rc.4.tar.gz.sha256)
+  # 可选：校验文件完整性（回到 tar.gz 所在目录执行）
+  sha256sum -c dsh-uos-voice-input-0.3.0-rc.4.tar.gz.sha256
 
   sudo ./install.sh
 
 成功时输出类似：
   语音输入附加包文件已安装（DSH 0.3.0-rc.4，payload 留在 /deepseek-harness/voice-input）
+  本地 SenseVoice int8 模型已安装：/home/<用户>/.dsh/speech-to-text/sensevoice/models
   [voice-addon] web profile 已启用 Voice Input bundle
   完成。请重启桌面壳...
 
@@ -51,9 +57,9 @@ bundle，播种时会自动清掉，不影响普通文本输入。
 ----------------------------------------------------------------
 1. 校验版本：当前 /deepseek-harness/app/node_modules/@deepseek-ai/dsh/package.json
    的 version 必须等于附加包内的语音包版本（0.3.0-rc.4），否则拒绝安装。
-2. 把 payload 持久保存到 /deepseek-harness/voice-input/payload，并写
+2. 把程序 payload 持久保存到 /deepseek-harness/voice-input/payload，并写
    /deepseek-harness/voice-input/version = 0.3.0-rc.4。
-3. 把以下 8 个包复制到 /deepseek-harness/app/node_modules：
+3. 把以下 8 个程序包复制到 /deepseek-harness/app/node_modules：
    - @deepseek-ai/dsh-experimental-voice-input-bundle
    - @deepseek-ai/dsh-experimental-client-ui-voice-input
    - @deepseek-ai/dsh-experimental-speech-to-text
@@ -62,59 +68,55 @@ bundle，播种时会自动清掉，不影响普通文本输入。
    - @deepseek-ai/dsh-speech-to-text-deepseek
    - sherpa-onnx-node
    - sherpa-onnx-linux-x64
-4. 在目标用户 web profile 的 package.json 的 dsh.profile.bundles 中追加：
+   （其中 SenseVoice 的 lib/index.js 在构建时打了小补丁：worker 改走
+    DSH_NODE_GLIBC 的 node-glibc，以加载要求 glibc 2.32/libstdc++ 的原生库。）
+4. 把随包的 int8 模型放进目标用户的模型缓存：
+   $DSH_HOME/speech-to-text/sensevoice/models/sensevoice-onnx/
+       model.int8.onnx, tokens.txt
+   $DSH_HOME/speech-to-text/sensevoice/models/silero/silero_vad.onnx
+   （路径与官方"下载并准备"使用的缓存路径一致；无需联网。）
+5. 在目标用户 web profile 的 package.json 的 dsh.profile.bundles 中追加：
    @deepseek-ai/dsh-experimental-voice-input-bundle
    （已存在则跳过，脚本可重复运行，幂等。）
-安装脚本不修改 /deepseek-harness/app 以外的任何系统级配置，也不需要联网。
+安装脚本不需要联网。它只改主安装目录、DSH_HOME 模型缓存和 web profile。
 
-五、识别来源配置（任选其一）
+五、识别来源
 ----------------------------------------------------------------
-1. 云端 DeepSeek API（推荐，内网无本地算力时用这个）
+1. 云端 DeepSeek API（有 DeepSeek 账号/API Key 时优先，无需模型）
    - 登录 DeepSeek 账号，或在 DSH 设置中配置 DeepSeek API Key；
-   - DSH 用 DeepSeek 凭据调用 /v1/tools/asr，无需下载模型；
-   - 账号登录优先于 API Key。未登录/未配置时麦克风处会提示
-     sign-in-required（需登录或配置 Key）。
-2. 本地 SenseVoice（可选）
-   - CPU 推理（sherpa-onnx，INT8 模型约 239MB，默认 2 线程，不需要 GPU）；
-   - 模型需联网从 Hugging Face / HF-Mirror 下载，或提前准备缓存；
-   - UOS 20 的 glibc 2.28 还需要补 libstdc++ / 兼容运行时；当前未打这个
-     补丁，内网无本地算力时建议直接用云端 API。
-   - 附加包不包含这 239MB 的模型文件。
+   - DSH 调用 /v1/tools/asr；账号登录优先于 API Key；未登录/未配置时显示
+     sign-in-required。使用云端时不会用本地模型。
+2. 本地 SenseVoice（已随本附加包准备，可完全离线）
+   - 模型：SenseVoiceSmall ONNX（INT8）+ Silero VAD + tokens，已在缓存中；
+   - CPU 推理（sherpa-onnx，默认 2 线程，不需要 GPU）；
+   - 附加包安装的程序已按 DSH_NODE_GLIBC 使用 node-glibc（glibc 2.36）+
+     /var/tmp/dsh-glibc 中的 Debian 12 libstdc++.so.6，满足 sherpa-onnx 的
+     GLIBC_2.32 / GLIBCXX_3.4.29 要求；不改变宿主 DSH 本体使用的 glibc。
 
-六、为什么附加包只有 11.3MB，而界面提示约 1GB？
+六、为什么附加包约 230MB，而界面提示约 1GB？
 ----------------------------------------------------------------
-附加包 11.3MB 只是"程序"：8 个语音 npm 包（UI、Provider、sherpa-onnx
-原生运行库等），压缩前约 34MB，压缩后约 11.3MB。它不含本地识别模型。
-
-本地 SenseVoice 的模型是启用后在"下载并准备"时另外下载的（不入附加包）：
-  默认 precision=int8（推荐）：
+本附加包默认只带 INT8 模型（推荐，体积较小）：
     model.int8.onnx   239,233,841 字节（228.2 MiB）
     tokens.txt            315,894 字节
     silero_vad.onnx     1,807,522 字节
-    合计约 241.4MB（230.2 MiB）
-  precision=fp32（较大的参考权重）：
+    合计约 241.4MB（230.2 MiB），压缩后约 230MB 级。
+   另有 8 个语音程序包约 34MB 未压缩。
+FP32 模型未随附加包提供（如需要可另行准备）：
     model.onnx        937,617,178 字节（894.2 MiB）
     tokens + VAD        约 2.1MB
     合计约 939.7MB（896.2 MiB）
-  如果 int8 和 fp32 都下过，缓存加起来约 1.18GB，看起来就是"1G多"。
-
 界面上的"建议预留约 1 GB，包含模型、运行时和下载缓存"来自
 setupEstimate（int8=1,000,000,000 字节；fp32=2,000,000,000 字节），
 是磁盘/内存预留估算（含内存占用与下载临时空间），不是实际下载大小。
-默认 int8 实际只下载约 231 MiB。
-
-如果已登录 DeepSeek 账号或配置了 DeepSeek API Key，defaultProvider=auto
-会优先用云端 DeepSeek ASR（/v1/tools/asr），无需下载本地模型；
-只有两个云端凭据都没有、或显式选择本地 SenseVoice 时才需要准备模型。
-本附加包不含模型离线包；完全离线且要本地识别时需要另行准备模型文件
-（INT8 约 230MB；目前 UOS 20 glibc 2.28 仍需先解决 sherpa-onnx 的
-GLIBC_2.32 / GLIBCXX_3.4.29 兼容问题）。
+默认 int8 实际文件约 230 MiB。若 int8 与 fp32 都下载过，缓存合计约
+1.18GB，看起来才是"1G多"。
 
 七、升级、关闭与恢复
 ----------------------------------------------------------------
 - 主包升级（DSH 版本不变，如 0.3.0-rc.4 内换新构建）：主包会替换 app/，
   installer.sh 会在 seed-profile 前从 /deepseek-harness/voice-input/payload
-  自动复制回这 8 个包（版本匹配时），保留 profile 里的 Voice Input。
+  自动复制回这 8 个程序包（版本匹配时），保留 profile 里的 Voice Input。
+  模型在 $DSH_HOME/speech-to-text/sensevoice/models 不受主包替换影响。
   已实测强制重装 core 后日志出现「已恢复语音输入附加包（0.3.0-rc.4）」。
 - DSH 升级到新的版本：安装器发现 /deepseek-harness/voice-input/version
   与新的 DSH 版本不同，会提示「版本不一致，未恢复」；请使用与新 DSH 版本
@@ -131,17 +133,24 @@ GLIBC_2.32 / GLIBCXX_3.4.29 兼容问题）。
   # 输出 true 即已启用
   ls /deepseek-harness/app/node_modules/@deepseek-ai/dsh-experimental-voice-input-bundle/package.json
   ls /deepseek-harness/voice-input/version
-重启后在 Web 输入框工具栏出现麦克风「开始录音」按钮；点击即可录音/转写（需先配置识别来源）。
+  ls -l /home/uos/.dsh/speech-to-text/sensevoice/models/sensevoice-onnx/model.int8.onnx
+  ls -l /home/uos/.dsh/speech-to-text/sensevoice/models/silero/silero_vad.onnx
+  grep -c DSH_NODE_GLIBC /deepseek-harness/app/node_modules/@deepseek-ai/dsh-experimental-speech-to-text-sensevoice/lib/index.js
+  ls -l /var/tmp/dsh-node/bin/node-glibc /var/tmp/dsh-glibc/libstdc++.so.6
+重启后在 Web 输入框工具栏出现麦克风「开始录音」按钮；点击即可录音/转写。
 
 九、常见问题
 ----------------------------------------------------------------
 - 报「版本不匹配：当前 DSH x，语音输入附加包 y」：拿错附加包版本，请用与
-  当前 DSH 匹配的额外包。
+  当前 DSH 匹配的附加包。
 - 提示「尚未找到 web profile」：主包还没启动/播种过；先启动一次主 DSH
   （或运行主安装器），再运行本脚本。
 - 看不到麦克风：确认已重启桌面壳（不是只关窗口——托盘退出后再打开），
   并在插件页确认 Voice Input 为开启；再看插件详情里的识别服务状态
-  （未登录/没有 API Key 会提示需要登录或配置）。
+  （未登录/没有 API Key 会提示需要登录或配置，此时可选择本地 SenseVoice）。
+- 本地 SenseVoice 准备状态提示缺少模型：检查上面的模型文件是否在
+  /home/<用户>/.dsh/speech-to-text/sensevoice/models 下，权限是否归目标用户；
+  重新运行附加包的 install.sh 可恢复。
 - 麦克风录音无权限：在系统设置允许 Electron/DeepSeek Harness 使用麦克风；
   Electron 只授权本机 DSH 页面。
 - 安装后把语音关了，下次升级会自己开吗：不会；关闭状态会随 profile 保留。

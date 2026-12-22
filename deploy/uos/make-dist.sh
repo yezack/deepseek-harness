@@ -23,6 +23,7 @@ EXTRAS="${EXTRAS:-$BUILD/extras.json}"
 COMPONENTS_META="${COMPONENTS_META:-$BUILD/components.json}"
 DIST="$BUILD/dist"
 VOICE_DIST="$BUILD/voice-dist"
+VOICE_MODEL_DIR="${VOICE_MODEL_DIR:-$BUILD/voice-model-int8}"
 STAGE="$BUILD/.dist-stage"
 VER_FILE="$APP/node_modules/@deepseek-ai/dsh/package.json"
 
@@ -320,8 +321,24 @@ done
 cp "$BUILD/voice-addon/install.sh" "$VOICE_WORK/install.sh"
 chmod 755 "$VOICE_WORK/install.sh"
 cp "$BUILD/voice-addon/README.txt" "$VOICE_WORK/README.txt"
+"$BUILD/node/bin/node" "$BUILD/patch-voice-sensevoice-node.mjs" \
+  "$APP/node_modules/@deepseek-ai/dsh-experimental-speech-to-text-sensevoice"
+mkdir -p "$VOICE_WORK/models/sensevoice-onnx" "$VOICE_WORK/models/silero"
+for model_file in model.int8.onnx tokens.txt; do
+  if [ ! -f "$VOICE_MODEL_DIR/$model_file" ]; then
+    echo "[错误] 缺少本地语音模型文件：$VOICE_MODEL_DIR/$model_file（先用语音模型资产准备 voice-model-int8/）" >&2
+    exit 1
+  fi
+  ln -s "$VOICE_MODEL_DIR/$model_file" "$VOICE_WORK/models/sensevoice-onnx/$model_file"
+done
+if [ ! -f "$VOICE_MODEL_DIR/silero_vad.onnx" ]; then
+  echo "[错误] 缺少本地语音 VAD 模型：$VOICE_MODEL_DIR/silero_vad.onnx" >&2
+  exit 1
+fi
+ln -s "$VOICE_MODEL_DIR/silero_vad.onnx" "$VOICE_WORK/models/silero/silero_vad.onnx"
+( cd "$VOICE_WORK/models" && sha256sum sensevoice-onnx/model.int8.onnx sensevoice-onnx/tokens.txt silero/silero_vad.onnx > SHA256SUMS )
 VOICE_FILE="dsh-uos-voice-input-$DSH_VER.tar.gz"
-tar czhf "$VOICE_DIST/$VOICE_FILE" -C "$VOICE_WORK" install.sh README.txt payload
+tar czhf "$VOICE_DIST/$VOICE_FILE" -C "$VOICE_WORK" install.sh README.txt payload models
 ( cd "$VOICE_DIST" && sha256sum "$VOICE_FILE" > "$VOICE_FILE.sha256" && cp "$VOICE_FILE.sha256" SHA256SUMS )
 echo "  语音输入附加包: $VOICE_DIST/$VOICE_FILE ($(du -h "$VOICE_DIST/$VOICE_FILE" | cut -f1))"
 
