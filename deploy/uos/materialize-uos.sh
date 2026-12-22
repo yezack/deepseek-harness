@@ -215,8 +215,10 @@ link_plugin_for_patch() {
 }
 link_plugin_for_patch "@yezack/dsh-remote-mobile"
 link_plugin_for_patch "dsh-better-workspace"
+link_plugin_for_patch "@yezack/dsh-univer-office"
 "$NODE" "$BUILD/patch-remote-mobile.mjs" "$PLUGIN_PATCH_ROOT"
 "$NODE" "$BUILD/patch-better-workspace.mjs" "$PLUGIN_PATCH_ROOT"
+"$NODE" "$BUILD/patch-puppeteer-legacy-autoattach.mjs" "$PLUGIN_PATCH_ROOT"
 rm -rf "$PLUGIN_PATCH_ROOT"
 
 echo "=== 6. 验证 ==="

@@ -154,6 +154,10 @@ DSH_CHROME_PATH：
 
 都找不到时安装继续，doctor 报 WARN，MCP/浏览器类插件不可用。
 已有安装若升级前 start-web.sh 里默认值不是 360，重装 scripts 组件即可重新探测。
+univer 的截图/PDF 渲染固定使用 puppeteer-core 25.11.0（与 chrome-devtools-mcp-108
+fork 同版本），离线构建时会对它打一个 Chrome<111 的 TargetFilter 兼容补丁：
+360（内核 108-110）上移除 Target.setAutoAttach 的 filter，页面 target 才能正常
+attach；现代浏览器（>=111）保持原行为。补丁在构建期完成，运行时无需额外设置。
 
 八、桌面壳
 ================================================================
