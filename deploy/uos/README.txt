@@ -103,6 +103,10 @@ dsh-ga-controller 是强制启用的企业管控插件：
     高于 profile patch，profile 里写多少 disabled: true 都无效；而设置页只写 profile
     patch，所以它保存的配置（例如第三方模型）不会被覆盖；
   - 它在 Settings → 插件清单中通过 DSH_HIDDEN_PLUGIN_MODULES 隐藏（仍正常加载）。
+  - 备份管控上报的 dshVersion / clientVersion 是完整版本串：DSH 版本 + 分发
+    版本，例如 0.3.0-rc.5-20261225.0526。DSH 版本取自 getDshRuntimeVersion()，
+    分发版本取自 /deepseek-harness/.installed-version 的 version 字段（可用
+    环境变量 DSH_DIST_VERSION 覆盖构建号）；接管方设备列表显示这个完整字符串。
 
 五、自动检测更新（内网发布站）
 ================================================================
