@@ -1,7 +1,7 @@
 ================================================================
 DeepSeek Harness - UOS 离线部署（组件分发）
 ================================================================
-dsh 0.3.0-rc.4 · Node.js 24.24.0 (linux-x64) · Electron 桌面壳
+dsh 0.3.0-rc.5 · Node.js 24.24.0 (linux-x64) · Electron 桌面壳
 ================================================================
 
 一、这是什么
@@ -217,9 +217,9 @@ doctor 第 8 项会用 node-glibc 实测 univer 两个绑定是否可加载。
   DSH 0.3.0 自带可选插件 Voice Input（@deepseek-ai/dsh-experimental-voice-input-bundle），
   但主包为了不在每次升级时携带约 34MB 的语音依赖（sherpa-onnx 等），不再
   包含它。需要语音输入时，另行安装同版本的语音输入离线附加包：
-      dsh-uos-voice-input-0.3.0-rc.4.tar.gz
-      tar xzf dsh-uos-voice-input-0.3.0-rc.4.tar.gz
-      cd dsh-uos-voice-input-0.3.0-rc.4 && sudo ./install.sh
+      dsh-uos-voice-input-0.3.0-rc.5.tar.gz
+      tar xzf dsh-uos-voice-input-0.3.0-rc.5.tar.gz
+      cd dsh-uos-voice-input-0.3.0-rc.5 && sudo ./install.sh
   附加包把语音输入相关包安装到 /deepseek-harness/app/node_modules，并在
   /deepseek-harness/voice-input/payload 留一份持久副本；之后主包升级只要 DSH
   版本没变，installer 会自动恢复。DSH 升到新版本时请使用同版本的新附加包。

@@ -1,9 +1,9 @@
 DeepSeek Harness 语音输入离线附加包（UOS）使用说明
 ================================================================
-适用 DSH：0.3.0-rc.4（严格版本匹配；不匹配时安装脚本拒绝安装）
-文件名：dsh-uos-voice-input-0.3.0-rc.4.tar.gz
-sha256：见同目录的 dsh-uos-voice-input-0.3.0-rc.4.tar.gz.sha256
-（校验命令：sha256sum -c dsh-uos-voice-input-0.3.0-rc.4.tar.gz.sha256）
+适用 DSH：0.3.0-rc.5（严格版本匹配；不匹配时安装脚本拒绝安装）
+文件名：dsh-uos-voice-input-0.3.0-rc.5.tar.gz
+sha256：见同目录的 dsh-uos-voice-input-0.3.0-rc.5.tar.gz.sha256
+（校验命令：sha256sum -c dsh-uos-voice-input-0.3.0-rc.5.tar.gz.sha256）
 
 一、这个包是什么
 ----------------------------------------------------------------
@@ -24,7 +24,7 @@ SenseVoice 的 sherpa-onnx 运行库 32MB）。语音输入改为本附加包单
    让主安装器播种好 profile：/home/<用户>/.dsh/profiles/web/package.json。
 2. 主包 tools 组件已安装（提供 /var/tmp/dsh-node/bin/node-glibc 与
    /var/tmp/dsh-glibc，内含 glibc 2.36 + libstdc++.so.6，供 SenseVoice 使用）。
-3. 本附加包与当前 DSH 版本一致（0.3.0-rc.4）。
+3. 本附加包与当前 DSH 版本一致（0.3.0-rc.5）。
 4. 用 sudo 运行；默认目标用户取 SUDO_USER。如果环境变量被清理或需要指定：
    DSH_USER=<目标用户>      目标桌面用户（默认 sudo 调用者）
    DSH_HOME=<路径>          DSH 数据目录（默认 /home/<目标用户>/.dsh）
@@ -36,16 +36,16 @@ SenseVoice 的 sherpa-onnx 运行库 32MB）。语音输入改为本附加包单
 在放有附加包的目录（或 U 盘）执行：
 
   cd <附加包所在目录>
-  tar xzf dsh-uos-voice-input-0.3.0-rc.4.tar.gz
-  cd dsh-uos-voice-input-0.3.0-rc.4
+  tar xzf dsh-uos-voice-input-0.3.0-rc.5.tar.gz
+  cd dsh-uos-voice-input-0.3.0-rc.5
 
   # 可选：校验文件完整性（回到 tar.gz 所在目录执行）
-  sha256sum -c dsh-uos-voice-input-0.3.0-rc.4.tar.gz.sha256
+  sha256sum -c dsh-uos-voice-input-0.3.0-rc.5.tar.gz.sha256
 
   sudo ./install.sh
 
 成功时输出类似：
-  语音输入附加包文件已安装（DSH 0.3.0-rc.4，payload 留在 /deepseek-harness/voice-input）
+  语音输入附加包文件已安装（DSH 0.3.0-rc.5，payload 留在 /deepseek-harness/voice-input）
   本地 SenseVoice int8 模型已安装：/home/<用户>/.dsh/speech-to-text/sensevoice/models
   [voice-addon] web profile 已启用 Voice Input bundle
   完成。请重启桌面壳...
@@ -56,9 +56,9 @@ SenseVoice 的 sherpa-onnx 运行库 32MB）。语音输入改为本附加包单
 四、安装脚本具体做什么
 ----------------------------------------------------------------
 1. 校验版本：当前 /deepseek-harness/app/node_modules/@deepseek-ai/dsh/package.json
-   的 version 必须等于附加包内的语音包版本（0.3.0-rc.4），否则拒绝安装。
+   的 version 必须等于附加包内的语音包版本（0.3.0-rc.5），否则拒绝安装。
 2. 把程序 payload 持久保存到 /deepseek-harness/voice-input/payload，并写
-   /deepseek-harness/voice-input/version = 0.3.0-rc.4。
+   /deepseek-harness/voice-input/version = 0.3.0-rc.5。
 3. 把以下 8 个程序包复制到 /deepseek-harness/app/node_modules：
    - @deepseek-ai/dsh-experimental-voice-input-bundle
    - @deepseek-ai/dsh-experimental-client-ui-voice-input
@@ -113,11 +113,11 @@ setupEstimate（int8=1,000,000,000 字节；fp32=2,000,000,000 字节），
 
 七、升级、关闭与恢复
 ----------------------------------------------------------------
-- 主包升级（DSH 版本不变，如 0.3.0-rc.4 内换新构建）：主包会替换 app/，
+- 主包升级（DSH 版本不变，如 0.3.0-rc.5 内换新构建）：主包会替换 app/，
   installer.sh 会在 seed-profile 前从 /deepseek-harness/voice-input/payload
   自动复制回这 8 个程序包（版本匹配时），保留 profile 里的 Voice Input。
   模型在 $DSH_HOME/speech-to-text/sensevoice/models 不受主包替换影响。
-  已实测强制重装 core 后日志出现「已恢复语音输入附加包（0.3.0-rc.4）」。
+  已实测强制重装 core 后日志出现「已恢复语音输入附加包（0.3.0-rc.5）」。
 - DSH 升级到新的版本：安装器发现 /deepseek-harness/voice-input/version
   与新的 DSH 版本不同，会提示「版本不一致，未恢复」；请使用与新 DSH 版本
   匹配的新语音输入附加包，再运行它的 install.sh。

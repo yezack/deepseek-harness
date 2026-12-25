@@ -212,6 +212,14 @@ const rows = (process.env.COMPONENTS ?? '').split('\n').filter((line) => line !=
 })
 // 块内写的是 bundle entry 的 id，不是包名，两者不一定相同。
 const offIds = rows.filter((row) => row.disabled && !row.enforced).map((row) => row.entryId)
+// dsh-ga-controller disables ui-settings-account (and with it accountUi) for
+// the offline/intranet profile. DSH rc.5 adds ui-account-notifications, which
+// waits for accountUi; leaving it enabled makes web boot report a pending
+// client entry and the Plugins page fail to sync. Disable the dependent
+// notification UI whenever the controller is installed.
+if (rows.some((row) => row.name === 'dsh-ga-controller') && !offIds.includes('ui-account-notifications')) {
+  offIds.push('ui-account-notifications')
+}
 const offBlock = [
   beginOff,
   '# 由 seed-profile.sh 维护：默认安装后不启用（操作员可在用户区覆盖）',
@@ -317,6 +325,14 @@ JSEOF
 if [ -f "$DEST/maintain-profile.mjs" ]; then
   FORCED_IDS="$(printf '%s' "$COMPONENTS" | awk -F'\t' '$6=="1"{print $3}' | paste -sd, -)"
   DISABLED_IDS="$(printf '%s' "$COMPONENTS" | awk -F'\t' '$5=="1"{print $3}' | paste -sd, -)"
+  # Keep the DSH rc.5 account-notification guard owned by the default-disabled
+  # block (the Node block above added it when dsh-ga-controller is installed).
+  if printf '%s\n' "$COMPONENTS" | awk -F'\t' '$1=="dsh-ga-controller"{found=1} END{exit !found}'; then
+    case ",$DISABLED_IDS," in
+      *,ui-account-notifications,*) ;;
+      *) DISABLED_IDS="${DISABLED_IDS:+$DISABLED_IDS,}ui-account-notifications" ;;
+    esac
+  fi
   "$NODE_BIN" "$DEST/maintain-profile.mjs" "$PATCH" "$PROFILE/cordis.yml" "$DEST" "$DISABLED_IDS" "$FORCED_IDS"
 else
   echo "[seed-profile] 缺少 maintain-profile.mjs，跳过配置卫生维护"
